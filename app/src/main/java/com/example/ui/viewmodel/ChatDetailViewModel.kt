@@ -36,6 +36,18 @@ class ChatDetailViewModel(
     private val pageLimit = MutableStateFlow(30L)
     private var typingTimeoutJob: Job? = null
 
+    val chatThreadState: StateFlow<UiState<ChatThread?>> = container.chatRepository
+        .observeChat(chatId)
+        .map<ChatThread?, UiState<ChatThread?>> { UiState.Success(it) }
+        .catch { error ->
+            val fsErr = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && error is CancellationException) throw error
+            emit(UiState.Error((fsErr ?: error).message ?: "Failed to load chat"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
     val messagesState: StateFlow<UiState<List<ChatMessage>>> = pageLimit
         .flatMapLatest { limit -> container.chatRepository.observeMessages(chatId, limit) }
         .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }

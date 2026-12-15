@@ -92,6 +92,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -898,7 +900,7 @@ fun ChatScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                OutlinedTextField(
+                                TextField(
                                     value = composerText,
                                     onValueChange = { raw ->
                                         val clamped = raw.take(4000)
@@ -907,6 +909,14 @@ fun ChatScreen(
                                     },
                                     placeholder = { Text(stringResource(R.string.composer_hint)) },
                                     maxLines = 5,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("chat_composer_input")
@@ -914,13 +924,17 @@ fun ChatScreen(
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+                        val canSendText = composerText.isNotBlank()
                         Surface(
                             shape = CircleShape,
-                            color = ext.accent,
+                            color = if (canSendText) ext.accent else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("chat_send_button")
-                                .clickable(enabled = composerText.isNotBlank()) {
+                                .clickable(enabled = canSendText) {
+                                    if (!chat.isAcceptedFor(uid)) {
+                                        onAcceptRequest()
+                                    }
                                     val replySender = replyingTo?.let { r ->
                                         if (r.senderId == uid) currentUser.name
                                         else directoryByUid[r.senderId]?.name
@@ -939,7 +953,7 @@ fun ChatScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
                                     contentDescription = stringResource(R.string.action_send),
-                                    tint = ext.onAccent
+                                    tint = if (canSendText) ext.onAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

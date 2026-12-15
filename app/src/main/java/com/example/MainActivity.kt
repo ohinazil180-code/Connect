@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -292,6 +293,13 @@ private fun AuthenticatedAppRoot(
     val snackbarMessage by sessionVm.snackbarMessage.collectAsStateWithLifecycle()
     val callState by callVm.state.collectAsStateWithLifecycle()
     val aiSummaryState by aiVm.summaryState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(callState.errorBanner) {
+        callState.errorBanner?.let { msg ->
+            sessionVm.showMessage(msg)
+            callVm.clearErrorBanner()
+        }
+    }
 
     var homeSelectedTab by remember { mutableIntStateOf(0) }
     val systemDark = isSystemInDarkTheme()
@@ -577,12 +585,22 @@ private fun AuthenticatedAppRoot(
                                 isWideScreen = isWideScreen,
                                 snackbarMessage = snackbarMessage,
                                 onClearSnackbar = { sessionVm.clearSnackbar() },
-                                onOpenChat = { chatId -> navController.navigate(ChatRoute(chatId)) },
+                                onOpenChat = { chatId ->
+                                    navController.navigate(ChatRoute(chatId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onOpenNewChat = { navController.navigate(NewChatRoute) },
                                 onOpenNewGroup = { navController.navigate(NewGroupRoute) },
                                 onStartDirectChat = { peerUid ->
                                     sessionVm.startDirectChat(peerUid) { res ->
-                                        res.getOrNull()?.let { navController.navigate(ChatRoute(it)) }
+                                        res.onSuccess { chatId ->
+                                            navController.navigate(ChatRoute(chatId)) {
+                                                launchSingleTop = true
+                                            }
+                                        }.onFailure { err ->
+                                            sessionVm.showMessage(err.localizedMessage ?: "Could not open chat")
+                                        }
                                     }
                                 },
                                 onStartCallFromHistory = { entry ->
@@ -597,6 +615,24 @@ private fun AuthenticatedAppRoot(
                                                 callType = CallType.fromKey(entry.callType)
                                             )
                                         )
+                                    } else if (!entry.peerUid.isNullOrBlank()) {
+                                        sessionVm.startDirectChat(entry.peerUid) { res ->
+                                            res.onSuccess { chatId ->
+                                                val fallbackChat = allChats.firstOrNull { it.id == chatId }
+                                                    ?: ChatThread(id = chatId, participants = listOf(uid, entry.peerUid).distinct())
+                                                launchWithPermissions(
+                                                    PendingCallRequest(
+                                                        chat = fallbackChat,
+                                                        title = entry.peerName,
+                                                        avatarUrl = entry.peerPhotoUrl,
+                                                        peerUid = entry.peerUid,
+                                                        callType = CallType.fromKey(entry.callType)
+                                                    )
+                                                )
+                                            }.onFailure { err ->
+                                                sessionVm.showMessage(err.localizedMessage ?: "Could not start call")
+                                            }
+                                        }
                                     } else {
                                         sessionVm.showMessage("Open a chat with ${entry.peerName} to start a call.")
                                     }
@@ -638,14 +674,20 @@ private fun AuthenticatedAppRoot(
                                 uid = uid,
                                 currentUser = currentUser,
                                 directoryUsers = directoryUsers,
+                                snackbarMessage = snackbarMessage,
+                                onClearSnackbar = { sessionVm.clearSnackbar() },
                                 onBack = { navController.popBackStack() },
                                 onOpenNewGroup = { navController.navigate(NewGroupRoute) },
-                                onSelectContact = { peerUid ->
+                                onSelectContact = { peerUid, onDone ->
                                     sessionVm.startDirectChat(peerUid) { res ->
-                                        res.getOrNull()?.let { chatId ->
+                                        onDone()
+                                        res.onSuccess { chatId ->
                                             navController.navigate(ChatRoute(chatId)) {
                                                 popUpTo<NewChatRoute> { inclusive = true }
+                                                launchSingleTop = true
                                             }
+                                        }.onFailure { err ->
+                                            sessionVm.showMessage(err.localizedMessage ?: "Could not start chat")
                                         }
                                     }
                                 }
@@ -664,6 +706,7 @@ private fun AuthenticatedAppRoot(
                                         res.getOrNull()?.let { chatId ->
                                             navController.navigate(ChatRoute(chatId)) {
                                                 popUpTo<NewGroupRoute> { inclusive = true }
+                                                launchSingleTop = true
                                             }
                                         }
                                     }
@@ -673,21 +716,35 @@ private fun AuthenticatedAppRoot(
 
                         composable<ChatRoute> { backStackEntry ->
                             val route = backStackEntry.toRoute<ChatRoute>()
+                            val detailVm: ChatDetailViewModel = viewModel(
+                                key = "chat_${uid}_${route.chatId}",
+                                factory = viewModelFactory {
+                                    initializer { ChatDetailViewModel(uid, route.chatId, container) }
+                                }
+                            )
+                            val liveChatState by detailVm.chatThreadState.collectAsStateWithLifecycle()
                             val chat = allChats.firstOrNull { it.id == route.chatId }
-                            if (chat == null) {
-                                EmptyStateCard(
-                                    title = "Chat unavailable",
-                                    body = "This conversation could not be found.",
-                                    actionLabel = "Back",
-                                    onAction = { navController.popBackStack() }
-                                )
+                                ?: (liveChatState as? UiState.Success)?.data
+                            if (chat == null && (liveChatState is UiState.Loading || chatsState is UiState.Loading)) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            } else if (chat == null) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    EmptyStateCard(
+                                        title = "Chat unavailable",
+                                        body = (liveChatState as? UiState.Error)?.message ?: "This conversation could not be found.",
+                                        actionLabel = "Back",
+                                        onAction = { navController.popBackStack() }
+                                    )
+                                }
                             } else {
-                                val detailVm: ChatDetailViewModel = viewModel(
-                                    key = "chat_${uid}_${route.chatId}",
-                                    factory = viewModelFactory {
-                                        initializer { ChatDetailViewModel(uid, route.chatId, container) }
-                                    }
-                                )
                                 val peerUid = if (chat.isGroupChat()) null else chat.participants.firstOrNull { it != uid }
                                 val peer = peerUid?.let { directoryByUid[it] }
                                 val callTitle = if (chat.isGroupChat()) (chat.name ?: "Group") else (peer?.name ?: "Friend")
@@ -975,18 +1032,17 @@ private fun AuthenticatedAppRoot(
                                         preferences = preferences,
                                         onCallAgain = {
                                             val chat = allChats.firstOrNull { it.id == callState.chatId }
+                                                ?: ChatThread(id = callState.chatId, participants = callState.memberUids)
                                             callVm.dismissSummary()
-                                            if (chat != null) {
-                                                launchWithPermissions(
-                                                    PendingCallRequest(
-                                                        chat = chat,
-                                                        title = callState.title,
-                                                        avatarUrl = callState.avatarUrl,
-                                                        peerUid = callState.peerUid,
-                                                        callType = callState.callType
-                                                    )
+                                            launchWithPermissions(
+                                                PendingCallRequest(
+                                                    chat = chat,
+                                                    title = callState.title,
+                                                    avatarUrl = callState.avatarUrl,
+                                                    peerUid = callState.peerUid,
+                                                    callType = callState.callType
                                                 )
-                                            }
+                                            )
                                         },
                                         onDismiss = { callVm.dismissSummary() }
                                     )

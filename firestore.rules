@@ -244,7 +244,7 @@ service cloud.firestore {
 
     // --- 3. CHATS & GROUPS ---
     match /chats/{chatId} {
-      allow get: if isSignedIn() && isValidId(chatId) && (request.auth.uid in existing().participants);
+      allow get: if isSignedIn() && isValidId(chatId) && (resource == null || (request.auth.uid in existing().participants));
       allow list: if isSignedIn() && (request.auth.uid in existing().participants);
 
       allow create: if isSignedIn() && isValidId(chatId) &&
@@ -312,7 +312,7 @@ service cloud.firestore {
 
       // --- 3A. MESSAGES SUBCOLLECTION ---
       match /messages/{messageId} {
-        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && (request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && (resource == null || (request.auth.uid in existing().memberUids));
         allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
 
         allow create: if isSignedIn() && isValidId(chatId) && isValidId(messageId) &&
@@ -406,7 +406,7 @@ service cloud.firestore {
 
     // --- 5. CALLS LEDGER ---
     match /calls/{callId} {
-      allow get: if isSignedIn() && isValidId(callId) && (request.auth.uid in existing().participants);
+      allow get: if isSignedIn() && isValidId(callId) && (resource == null || (request.auth.uid in existing().participants));
       allow list: if isSignedIn() && (request.auth.uid in existing().participants);
 
       allow create: if isSignedIn() && isValidId(callId) &&

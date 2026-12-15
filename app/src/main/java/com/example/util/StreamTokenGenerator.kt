@@ -19,6 +19,12 @@ object StreamTokenGenerator {
     private const val BASE64_URL_ALPHABET =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
+    private sealed interface FetchAttempt {
+        data class Success(val result: StreamTokenResult) : FetchAttempt
+        data class HttpRejected(val code: Int) : FetchAttempt
+        data object NetworkError : FetchAttempt
+    }
+
     suspend fun fetchOrGenerateTokenWithConfig(
         userId: String,
         appSecret: String,
@@ -31,31 +37,45 @@ object StreamTokenGenerator {
             userId
         }
 
-        // Try GET endpoints first (Render free tier cold-start can take up to 25s)
-        val getUrls = listOf(
-            "$cleanServer/token?user_id=$encodedUid",
-            "$cleanServer/token?userId=$encodedUid",
-            "$cleanServer/get-token?user_id=$encodedUid",
-            "$cleanServer/?user_id=$encodedUid",
-            "$cleanServer/token/$encodedUid",
-            "$cleanServer/api/token?user_id=$encodedUid"
-        )
-        for (urlStr in getUrls) {
-            val result = tryFetchGet(urlStr)
-            if (result != null) return@withContext result
-        }
-
-        // Also try POST JSON endpoints in case Render server exposes POST /token or POST /
-        val postUrls = listOf(
-            "$cleanServer/token",
-            "$cleanServer/get-token",
-            "$cleanServer/api/token",
-            "$cleanServer/"
-        )
         val jsonBody = """{"user_id":"${escapeJson(userId)}","userId":"${escapeJson(userId)}"}"""
-        for (urlStr in postUrls) {
-            val result = tryFetchPost(urlStr, jsonBody)
-            if (result != null) return@withContext result
+
+        // First probe primary GET endpoint (15s allows Render cold start; once warm, responses are fast)
+        when (val first = tryFetchGet("$cleanServer/token?user_id=$encodedUid", timeoutMs = 15000)) {
+            is FetchAttempt.Success -> return@withContext first.result
+            is FetchAttempt.NetworkError -> {
+                // Server unreachable or timed out: try one quick POST /token then bail out fast
+                when (val quickPost = tryFetchPost("$cleanServer/token", jsonBody, timeoutMs = 6000)) {
+                    is FetchAttempt.Success -> return@withContext quickPost.result
+                    else -> Unit
+                }
+            }
+            is FetchAttempt.HttpRejected -> {
+                // Server is awake and reachable; quickly try alternate routes (6s each)
+                val altGetUrls = listOf(
+                    "$cleanServer/token?userId=$encodedUid",
+                    "$cleanServer/get-token?user_id=$encodedUid",
+                    "$cleanServer/?user_id=$encodedUid",
+                    "$cleanServer/token/$encodedUid",
+                    "$cleanServer/api/token?user_id=$encodedUid"
+                )
+                for (urlStr in altGetUrls) {
+                    val attempt = tryFetchGet(urlStr, timeoutMs = 6000)
+                    if (attempt is FetchAttempt.Success) return@withContext attempt.result
+                    if (attempt is FetchAttempt.NetworkError) break
+                }
+
+                val postUrls = listOf(
+                    "$cleanServer/token",
+                    "$cleanServer/get-token",
+                    "$cleanServer/api/token",
+                    "$cleanServer/"
+                )
+                for (urlStr in postUrls) {
+                    val attempt = tryFetchPost(urlStr, jsonBody, timeoutMs = 6000)
+                    if (attempt is FetchAttempt.Success) return@withContext attempt.result
+                    if (attempt is FetchAttempt.NetworkError) break
+                }
+            }
         }
 
         // Fallback to local generation if secret is available
@@ -77,48 +97,62 @@ object StreamTokenGenerator {
         serverUrl: String = "https://saffatchat-server.onrender.com/"
     ): String = fetchOrGenerateTokenWithConfig(userId, appSecret, serverUrl).token
 
-    private fun tryFetchGet(urlStr: String): StreamTokenResult? {
+    private fun tryFetchGet(urlStr: String, timeoutMs: Int): FetchAttempt {
         return try {
             val url = URL(urlStr)
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 25000
-                readTimeout = 25000
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 setRequestProperty("Accept", "application/json, text/plain, */*")
             }
-            if (connection.responseCode in 200..299) {
+            val code = connection.responseCode
+            if (code in 200..299) {
                 val responseText = connection.inputStream.bufferedReader().use { it.readText().trim() }
-                parseTokenResult(responseText)?.also {
+                val parsed = parseTokenResult(responseText)
+                if (parsed != null) {
                     Log.d("StreamToken", "Successfully fetched token (GET) from $urlStr")
+                    FetchAttempt.Success(parsed)
+                } else {
+                    FetchAttempt.HttpRejected(code)
                 }
-            } else null
+            } else {
+                FetchAttempt.HttpRejected(code)
+            }
         } catch (e: Exception) {
             Log.w("StreamToken", "GET failed for $urlStr: ${e.message}")
-            null
+            FetchAttempt.NetworkError
         }
     }
 
-    private fun tryFetchPost(urlStr: String, body: String): StreamTokenResult? {
+    private fun tryFetchPost(urlStr: String, body: String, timeoutMs: Int): FetchAttempt {
         return try {
             val url = URL(urlStr)
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 25000
-                readTimeout = 25000
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json, text/plain, */*")
             }
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (connection.responseCode in 200..299) {
+            val code = connection.responseCode
+            if (code in 200..299) {
                 val responseText = connection.inputStream.bufferedReader().use { it.readText().trim() }
-                parseTokenResult(responseText)?.also {
+                val parsed = parseTokenResult(responseText)
+                if (parsed != null) {
                     Log.d("StreamToken", "Successfully fetched token (POST) from $urlStr")
+                    FetchAttempt.Success(parsed)
+                } else {
+                    FetchAttempt.HttpRejected(code)
                 }
-            } else null
+            } else {
+                FetchAttempt.HttpRejected(code)
+            }
         } catch (e: Exception) {
             Log.w("StreamToken", "POST failed for $urlStr: ${e.message}")
-            null
+            FetchAttempt.NetworkError
         }
     }
 

@@ -41,12 +41,14 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -61,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,12 +97,24 @@ fun NewChatScreen(
     uid: String,
     currentUser: UserAccount,
     directoryUsers: List<UserDirectoryEntry>,
+    snackbarMessage: String? = null,
+    onClearSnackbar: () -> Unit = {},
     onBack: () -> Unit,
     onOpenNewGroup: () -> Unit,
-    onSelectContact: (String) -> Unit
+    onSelectContact: (String, () -> Unit) -> Unit
 ) {
     val ext = LocalSaFFAtColors.current
+    val snackbarHostState = remember { SnackbarHostState() }
     var query by remember { mutableStateOf("") }
+    var openingUid by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(snackbarMessage) {
+        if (!snackbarMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(snackbarMessage)
+            onClearSnackbar()
+        }
+    }
+
     val blockedSet = currentUser.blocked.toSet()
     val filtered = remember(directoryUsers, query, blockedSet, uid) {
         directoryUsers.filter { user ->
@@ -112,6 +127,7 @@ fun NewChatScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -129,6 +145,9 @@ fun NewChatScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if (openingUid != null) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -161,6 +180,7 @@ fun NewChatScreen(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(filtered, key = { it.uid }) { user ->
+                        val isOpening = openingUid == user.uid
                         ListItem(
                             headlineContent = { Text(user.name) },
                             supportingContent = {
@@ -175,8 +195,21 @@ fun NewChatScreen(
                                     online = user.online
                                 )
                             },
+                            trailingContent = {
+                                if (isOpening) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                            },
                             modifier = Modifier
-                                .clickable { onSelectContact(user.uid) }
+                                .clickable(enabled = openingUid == null) {
+                                    openingUid = user.uid
+                                    onSelectContact(user.uid) {
+                                        openingUid = null
+                                    }
+                                }
                                 .testTag("contact_row_${user.uid}")
                         )
                         HorizontalDivider(thickness = 0.5.dp)

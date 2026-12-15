@@ -155,7 +155,7 @@ fun HomeShellScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showArchivedSection by remember { mutableStateOf(false) }
-    var showRequestsSection by remember { mutableStateOf(false) }
+    var showRequestsSection by remember { mutableStateOf(true) }
     var contextMenuChat by remember { mutableStateOf<ChatThread?>(null) }
     var deleteCallEntryConfirm by remember { mutableStateOf<CallHistoryEntry?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }

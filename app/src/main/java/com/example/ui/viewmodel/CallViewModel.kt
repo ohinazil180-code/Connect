@@ -68,6 +68,12 @@ class CallViewModel(
     private var timerJob: Job? = null
     private var ringTimeoutJob: Job? = null
     private var callDocObserverJob: Job? = null
+    private var callStartupJob: Job? = null
+    private val endedOrLoggedCallIds = mutableSetOf<String>()
+
+    fun clearErrorBanner() {
+        _state.update { it.copy(errorBanner = null) }
+    }
 
     fun refreshAudioOutputs() {
         val outputs = container.callRepository.getAvailableAudioOutputs()
@@ -90,43 +96,48 @@ class CallViewModel(
         val initialRoute = if (callType == CallType.VIDEO) AudioRouteKind.SPEAKER else AudioRouteKind.EARPIECE
         container.callRepository.applyAudioOutput(initialRoute)
 
-        viewModelScope.launch {
+        val tempCallId = "pending_${System.currentTimeMillis()}"
+        _state.value = ActiveCallUiState(
+            phase = CallUiPhase.OUTGOING_RINGING,
+            callId = tempCallId,
+            chatId = chat.id,
+            callType = callType,
+            isGroupCall = chat.isGroupChat(),
+            title = title,
+            avatarUrl = avatarUrl,
+            peerUid = peerUid,
+            memberUids = cappedParticipants,
+            elapsedSec = 0L,
+            isMuted = false,
+            isCameraOn = callType == CallType.VIDEO,
+            selectedAudioRoute = initialRoute,
+            availableAudioOutputs = container.callRepository.getAvailableAudioOutputs(),
+            streamCall = null,
+            streamConfigured = container.callRepository.isStreamConfigured(),
+            isIncomingCall = false
+        )
+
+        callStartupJob?.cancel()
+        callStartupJob = viewModelScope.launch {
             val recordResult = container.callRepository.createCallRecord(
                 chatId = chat.id,
                 callType = callType,
                 groupCall = chat.isGroupChat(),
                 participants = cappedParticipants
             )
-            val callId = recordResult.getOrElse {
-                _state.update { st -> st.copy(errorBanner = "Could not connect call. Please try again.") }
+            val callId = recordResult.getOrElse { err ->
+                _state.value = ActiveCallUiState(
+                    phase = CallUiPhase.IDLE,
+                    errorBanner = err.localizedMessage ?: "Could not connect call. Please try again."
+                )
                 return@launch
             }
-            val streamCall = container.callRepository.startStreamCall(
-                callId = callId,
-                participantIds = cappedParticipants,
-                isVideo = callType == CallType.VIDEO
-            )
+            if (_state.value.phase == CallUiPhase.IDLE) {
+                container.callRepository.updateCallStatus(callId, CallStatus.MISSED, 0L)
+                return@launch
+            }
 
-            _state.value = ActiveCallUiState(
-                phase = CallUiPhase.OUTGOING_RINGING,
-                callId = callId,
-                chatId = chat.id,
-                callType = callType,
-                isGroupCall = chat.isGroupChat(),
-                title = title,
-                avatarUrl = avatarUrl,
-                peerUid = peerUid,
-                memberUids = cappedParticipants,
-                elapsedSec = 0L,
-                isMuted = false,
-                isCameraOn = callType == CallType.VIDEO,
-                selectedAudioRoute = initialRoute,
-                availableAudioOutputs = container.callRepository.getAvailableAudioOutputs(),
-                streamCall = streamCall,
-                streamConfigured = container.callRepository.isStreamConfigured(),
-                isIncomingCall = false
-            )
-
+            _state.update { it.copy(callId = callId) }
             startCallDocumentObserver(callId)
 
             // 45-second unanswered timeout rule (FR-CALL-03)
@@ -135,6 +146,25 @@ class CallViewModel(
                 delay(45_000L)
                 if (_state.value.phase == CallUiPhase.OUTGOING_RINGING && _state.value.callId == callId) {
                     handleUnansweredTimeout()
+                }
+            }
+
+            // Initialize/join Stream Video in background so UI never freezes waiting for token/media server
+            val streamCall = container.callRepository.startStreamCall(
+                callId = callId,
+                participantIds = cappedParticipants,
+                isVideo = _state.value.isCameraOn
+            )
+            if (streamCall != null && _state.value.callId == callId && _state.value.phase != CallUiPhase.IDLE) {
+                try {
+                    streamCall.microphone.setEnabled(!_state.value.isMuted)
+                    streamCall.camera.setEnabled(_state.value.isCameraOn)
+                } catch (_: Exception) {}
+                _state.update {
+                    it.copy(
+                        streamCall = streamCall,
+                        streamConfigured = container.callRepository.isStreamConfigured()
+                    )
                 }
             }
         }
@@ -223,20 +253,22 @@ class CallViewModel(
         ringTimeoutJob?.cancel()
         timerJob?.cancel()
         callDocObserverJob?.cancel()
-        container.callRepository.leaveStreamCall(current.callId)
-        container.callRepository.logCallHistoryAndChatEvent(
-            callId = current.callId,
-            chatId = current.chatId,
-            memberUids = current.memberUids,
-            peerUid = current.peerUid,
-            peerName = current.title,
-            peerPhotoUrl = current.avatarUrl,
-            direction = direction,
-            callType = current.callType,
-            groupCall = current.isGroupCall,
-            durationSec = current.elapsedSec,
-            emitChatEvent = false
-        )
+        if (current.callId.isNotBlank() && !current.callId.startsWith("pending_") && endedOrLoggedCallIds.add(current.callId)) {
+            container.callRepository.leaveStreamCall(current.callId)
+            container.callRepository.logCallHistoryAndChatEvent(
+                callId = current.callId,
+                chatId = current.chatId,
+                memberUids = current.memberUids,
+                peerUid = current.peerUid,
+                peerName = current.title,
+                peerPhotoUrl = current.avatarUrl,
+                direction = direction,
+                callType = current.callType,
+                groupCall = current.isGroupCall,
+                durationSec = current.elapsedSec,
+                emitChatEvent = false
+            )
+        }
         if (showSummary) {
             _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
         } else {
@@ -255,8 +287,11 @@ class CallViewModel(
 
     fun simulateOrMarkConnected() {
         if (_state.value.phase == CallUiPhase.OUTGOING_RINGING) {
-            viewModelScope.launch {
-                container.callRepository.updateCallStatus(_state.value.callId, CallStatus.ACTIVE)
+            val callId = _state.value.callId
+            if (callId.isNotBlank() && !callId.startsWith("pending_")) {
+                viewModelScope.launch {
+                    container.callRepository.updateCallStatus(callId, CallStatus.ACTIVE)
+                }
             }
             markCallConnected()
         }
@@ -277,20 +312,34 @@ class CallViewModel(
         if (current.phase != CallUiPhase.INCOMING_RINGING) return
         val route = if (current.callType == CallType.VIDEO) AudioRouteKind.SPEAKER else AudioRouteKind.EARPIECE
         container.callRepository.applyAudioOutput(route)
+
+        // Immediately transition UI to active call
+        _state.update {
+            it.copy(
+                phase = CallUiPhase.ACTIVE,
+                selectedAudioRoute = route
+            )
+        }
+        startDurationTimer()
+
         viewModelScope.launch {
             container.callRepository.updateCallStatus(current.callId, CallStatus.ACTIVE)
             val streamCall = container.callRepository.joinStreamCall(
                 current.callId,
-                current.callType == CallType.VIDEO
+                _state.value.isCameraOn
             )
-            _state.update {
-                it.copy(
-                    phase = CallUiPhase.ACTIVE,
-                    selectedAudioRoute = route,
-                    streamCall = streamCall
-                )
+            if (streamCall != null && _state.value.callId == current.callId && _state.value.phase != CallUiPhase.IDLE) {
+                try {
+                    streamCall.microphone.setEnabled(!_state.value.isMuted)
+                    streamCall.camera.setEnabled(_state.value.isCameraOn)
+                } catch (_: Exception) {}
+                _state.update {
+                    it.copy(
+                        streamCall = streamCall,
+                        streamConfigured = container.callRepository.isStreamConfigured()
+                    )
+                }
             }
-            startDurationTimer()
         }
     }
 
@@ -360,6 +409,13 @@ class CallViewModel(
         ringTimeoutJob?.cancel()
         timerJob?.cancel()
         callDocObserverJob?.cancel()
+
+        if (current.callId.startsWith("pending_")) {
+            _state.value = ActiveCallUiState()
+            return
+        }
+
+        _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
         viewModelScope.launch {
             val wasConnected = current.elapsedSec > 0 || current.phase == CallUiPhase.ACTIVE
             val finalStatus = if (wasConnected) CallStatus.ENDED else CallStatus.MISSED
@@ -370,23 +426,23 @@ class CallViewModel(
             }
             container.callRepository.leaveStreamCall(current.callId)
             container.callRepository.updateCallStatus(current.callId, finalStatus, current.elapsedSec)
-            container.callRepository.logCallHistoryAndChatEvent(
-                callId = current.callId,
-                chatId = current.chatId,
-                memberUids = current.memberUids,
-                peerUid = current.peerUid,
-                peerName = current.title,
-                peerPhotoUrl = current.avatarUrl,
-                direction = direction,
-                callType = current.callType,
-                groupCall = current.isGroupCall,
-                durationSec = current.elapsedSec,
-                emitChatEvent = true
-            )
-            // Record estimated call bytes for Storage & Data screen
+            if (endedOrLoggedCallIds.add(current.callId)) {
+                container.callRepository.logCallHistoryAndChatEvent(
+                    callId = current.callId,
+                    chatId = current.chatId,
+                    memberUids = current.memberUids,
+                    peerUid = current.peerUid,
+                    peerName = current.title,
+                    peerPhotoUrl = current.avatarUrl,
+                    direction = direction,
+                    callType = current.callType,
+                    groupCall = current.isGroupCall,
+                    durationSec = current.elapsedSec,
+                    emitChatEvent = true
+                )
+            }
             val kbps = if (current.callType == CallType.VIDEO) 900L else 64L
             container.preferencesRepository.addCallUsageBytes((current.elapsedSec * kbps * 1024L) / 8L)
-            _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
         }
     }
 

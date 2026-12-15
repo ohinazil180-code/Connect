@@ -34,7 +34,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 data class AudioOutputOption(
@@ -65,6 +68,7 @@ class CallRepository(
 
     @Volatile
     private var resolvedStreamApiKey: String? = null
+    private val streamInitMutex = Mutex()
 
     fun isStreamConfigured(): Boolean {
         val localKey = BuildConfig.STREAM_API_KEY
@@ -73,39 +77,43 @@ class CallRepository(
     }
 
     suspend fun ensureStreamInitialized(uid: String, name: String, photoUrl: String?): StreamVideo? {
-        return try {
-            if (StreamVideo.isInstalled) {
-                StreamVideo.instance()
-            } else {
-                val tokenResult = StreamTokenGenerator.fetchOrGenerateTokenWithConfig(
-                    userId = uid,
-                    appSecret = BuildConfig.STREAM_APP_SECRET
-                )
-                val apiKey = tokenResult.apiKey?.takeIf { it.isNotBlank() }
-                    ?: BuildConfig.STREAM_API_KEY.takeIf { it.isNotBlank() && it != "STREAM_API_KEY_DEFAULT_VALUE" }
-                if (apiKey.isNullOrBlank()) {
-                    Log.w("CallRepo", "Stream API key not configured locally or returned by token server")
-                    return null
+        return streamInitMutex.withLock {
+            try {
+                if (StreamVideo.isInstalled) {
+                    StreamVideo.instance()
+                } else {
+                    val tokenResult = withTimeoutOrNull(22_000L) {
+                        StreamTokenGenerator.fetchOrGenerateTokenWithConfig(
+                            userId = uid,
+                            appSecret = BuildConfig.STREAM_APP_SECRET
+                        )
+                    } ?: return@withLock null
+                    val apiKey = tokenResult.apiKey?.takeIf { it.isNotBlank() }
+                        ?: BuildConfig.STREAM_API_KEY.takeIf { it.isNotBlank() && it != "STREAM_API_KEY_DEFAULT_VALUE" }
+                    if (apiKey.isNullOrBlank()) {
+                        Log.w("CallRepo", "Stream API key not configured locally or returned by token server")
+                        return@withLock null
+                    }
+                    resolvedStreamApiKey = apiKey
+                    val streamUser = StreamUser(
+                        id = uid,
+                        name = name.ifBlank { "Friend" },
+                        image = photoUrl ?: ""
+                    )
+                    StreamVideoBuilder(
+                        context = appContext,
+                        apiKey = apiKey,
+                        user = streamUser,
+                        token = tokenResult.token,
+                        geo = GEO.GlobalEdgeNetwork
+                    ).build()
                 }
-                resolvedStreamApiKey = apiKey
-                val streamUser = StreamUser(
-                    id = uid,
-                    name = name.ifBlank { "Friend" },
-                    image = photoUrl ?: ""
-                )
-                StreamVideoBuilder(
-                    context = appContext,
-                    apiKey = apiKey,
-                    user = streamUser,
-                    token = tokenResult.token,
-                    geo = GEO.GlobalEdgeNetwork
-                ).build()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("CallRepo", "StreamVideo initialization skipped/failed: ${e.message}")
+                null
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("CallRepo", "StreamVideo initialization skipped/failed: ${e.message}")
-            null
         }
     }
 
@@ -165,7 +173,7 @@ class CallRepository(
         return try {
             call.microphone.setEnabled(true)
             call.camera.setEnabled(isVideo)
-            call.join()
+            call.join(create = true)
             call
         } catch (e: CancellationException) {
             throw e

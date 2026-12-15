@@ -120,6 +120,9 @@ test("Chats, messages, reactions, 60m delete-for-everyone, and participant isola
     })
   );
 
+  // Authenticated user can check whether deterministic DM chat exists when missing
+  await assertSucceeds(aliceDb.collection("chats").doc("dm_missing_check").get());
+
   // Non-participant Charlie cannot read chat or list unfiltered chats
   await assertFails(charlieDb.collection("chats").doc("chat_ab").get());
   await assertFails(charlieDb.collection("chats").get());
@@ -145,8 +148,11 @@ test("Chats, messages, reactions, 60m delete-for-everyone, and participant isola
     })
   );
 
-  // Charlie cannot read messages
+  // Charlie cannot read messages or query unfiltered / Bob's messages; Bob can query his messages
   await assertFails(charlieDb.collection("chats").doc("chat_ab").collection("messages").doc("msg_1").get());
+  await assertFails(charlieDb.collection("chats").doc("chat_ab").collection("messages").get());
+  await assertFails(charlieDb.collection("chats").doc("chat_ab").collection("messages").where("memberUids", "array-contains", BOB_UID).get());
+  await assertSucceeds(bobDb.collection("chats").doc("chat_ab").collection("messages").where("memberUids", "array-contains", BOB_UID).get());
 
   // Bob reacts and marks read
   await assertSucceeds(
@@ -217,7 +223,8 @@ test("Calls ledger, terminal state locking, and per-user call history", async ()
     })
   );
 
-  // Charlie cannot access call
+  // Authenticated user can check missing call doc, but Charlie cannot read existing call
+  await assertSucceeds(aliceDb.collection("calls").doc("call_missing_check").get());
   await assertFails(charlieDb.collection("calls").doc("call_1").get());
 
   // Bob answers call -> active -> ended

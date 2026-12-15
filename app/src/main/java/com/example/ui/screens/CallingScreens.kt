@@ -835,7 +835,7 @@ fun ActiveCallScreen(
                 Text(stringResource(R.string.call_info_title), style = MaterialTheme.typography.titleMedium)
                 Text("Media encrypted in transit (SRTP / DTLS)")
                 Text("Network quality: ${callState.networkQuality}")
-                Text("Stream Video SDK: ${if (callState.streamConfigured) "Connected" else "Configure STREAM_API_KEY & STREAM_APP_SECRET in Secrets"}")
+                Text("Media session: ${if (callState.streamConfigured) "Connected" else "Connecting…"}")
                 Text("Participants (${callState.memberUids.size}/8)")
                 callState.memberUids.forEach { mUid ->
                     Text("• ${if (mUid == uid) "You" else (directoryByUid[mUid]?.name ?: mUid)}")

@@ -96,6 +96,37 @@ class ChatRepository(
         )
     }
 
+    fun observeChat(chatId: String): Flow<ChatThread?> = flow {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank() || chatId.isBlank()) {
+            emit(null)
+            return@flow
+        }
+        val path = "chats/$chatId"
+        emitAll(
+            db.collection("chats").document(chatId)
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) null
+                    else snapshot.toObject(
+                        ChatThread::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    emit(null)
+                }
+        )
+    }
+
     fun observeCachedChats(): Flow<List<CachedChatEntity>> = chatCacheDao.observeChats()
 
     fun observeAllDrafts(): Flow<Map<String, String>> = draftDao.observeAllDrafts()
@@ -119,14 +150,20 @@ class ChatRepository(
         emitAll(
             db.collection("chats").document(chatId).collection("messages")
                 .whereArrayContains("memberUids", uid)
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(pageSize)
                 .snapshots()
                 .map { snapshot ->
-                    val list = snapshot.toObjects(
+                    val sortedAll = snapshot.toObjects(
                         ChatMessage::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).reversed()
+                    ).sortedWith(
+                        compareBy<ChatMessage> { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
+                            .thenBy { it.id }
+                    )
+                    val list = if (sortedAll.size > pageSize.toInt()) {
+                        sortedAll.takeLast(pageSize.toInt())
+                    } else {
+                        sortedAll
+                    }
                     messageCacheDao.upsertMessages(
                         list.map { msg ->
                             CachedMessageEntity(
@@ -217,19 +254,57 @@ class ChatRepository(
     }
 
     suspend fun getOrCreateDirectChat(peerUid: String): Result<String> {
-        val currentUid = auth.currentUser?.uid
         val path = "chats"
         return try {
             val uid = requireUserId()
-            val sorted = listOf(uid, peerUid).sorted()
-            val deterministicId = "dm_${sorted[0].take(20)}_${sorted[1].take(20)}"
+            if (peerUid.isBlank()) {
+                return Result.failure(IllegalArgumentException("Invalid recipient."))
+            }
+            val participants = listOf(uid, peerUid).distinct().sorted()
+            val deterministicId = if (participants.size == 1) {
+                "dm_${participants[0].take(20)}_${participants[0].take(20)}"
+            } else {
+                "dm_${participants[0].take(20)}_${participants[1].take(20)}"
+            }
+
+            // 1. Check via list query first (safe even if deterministic doc doesn't exist yet)
+            val existingSnap = try {
+                db.collection("chats")
+                    .whereArrayContains("participants", uid)
+                    .get()
+                    .await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val existingMatch = existingSnap?.documents?.firstOrNull { doc ->
+                val type = doc.getString("type")
+                val members = (doc.get("participants") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                doc.id == deterministicId || (
+                    type == ChatType.DIRECT.key &&
+                        if (peerUid == uid) members.size == 1 && uid in members
+                        else peerUid in members && members.size == 2
+                    )
+            }
+            if (existingMatch != null) {
+                return Result.success(existingMatch.id)
+            }
+
+            // 2. Try creating (or verifying) deterministic DM document
             val docRef = db.collection("chats").document(deterministicId)
-            val snap = docRef.get().await()
-            if (!snap.exists()) {
+            val snap = try {
+                docRef.get().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (snap == null || !snap.exists()) {
                 val payload = mapOf(
                     "type" to ChatType.DIRECT.key,
-                    "participants" to sorted,
-                    "admins" to listOf(uid, peerUid),
+                    "participants" to participants,
+                    "admins" to participants,
                     "createdBy" to uid,
                     "inviteEnabled" to false,
                     "editInfoMode" to GroupRoleMode.ADMINS.key,
@@ -242,6 +317,27 @@ class ChatRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+                try {
+                    chatCacheDao.upsertChats(
+                        listOf(
+                            CachedChatEntity(
+                                chatId = deterministicId,
+                                type = ChatType.DIRECT.key,
+                                title = "",
+                                subtitle = "",
+                                photoUrl = null,
+                                lastMessageText = "",
+                                lastMessageType = MessageType.TEXT.key,
+                                updatedAtMillis = System.currentTimeMillis(),
+                                unreadCount = 0,
+                                pinned = false,
+                                muted = false,
+                                archived = false
+                            )
+                        )
+                    )
+                } catch (_: Exception) {
+                }
             }
             Result.success(deterministicId)
         } catch (e: CancellationException) {
@@ -358,6 +454,7 @@ class ChatRepository(
             return Result.failure(IllegalArgumentException("Message text cannot be empty"))
         }
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val safeMembers = (memberUids + uid).distinct().take(50)
         val msgId = "msg_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}"
         val nowMillis = System.currentTimeMillis()
 
@@ -366,7 +463,7 @@ class ChatRepository(
             messageId = msgId,
             chatId = chatId,
             senderId = uid,
-            memberUidsCsv = memberUids.joinToString(","),
+            memberUidsCsv = safeMembers.joinToString(","),
             type = type.key,
             text = cleanText,
             mediaUrl = mediaUrl,
@@ -388,7 +485,7 @@ class ChatRepository(
         return try {
             val payload = mapOf(
                 "senderId" to uid,
-                "memberUids" to memberUids.take(50),
+                "memberUids" to safeMembers,
                 "type" to type.key,
                 "text" to cleanText,
                 "mediaUrl" to mediaUrl?.take(2000),
