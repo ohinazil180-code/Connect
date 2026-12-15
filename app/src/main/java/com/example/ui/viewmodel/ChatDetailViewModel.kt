@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
@@ -10,8 +11,10 @@ import com.example.data.model.GroupRoleMode
 import com.example.data.model.MessageType
 import com.example.data.model.TypingStatus
 import com.example.data.model.UiState
+import com.example.util.MediaUtils
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,6 +28,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatDetailViewModel(
@@ -82,6 +87,9 @@ class ChatDetailViewModel(
 
     private val _actionError = MutableStateFlow<String?>(null)
     val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    private val _mediaUploadProgress = MutableStateFlow<Float?>(null)
+    val mediaUploadProgress: StateFlow<Float?> = _mediaUploadProgress.asStateFlow()
 
     fun loadMoreMessages() {
         pageLimit.value += 30L
@@ -150,6 +158,146 @@ class ChatDetailViewModel(
         }
     }
 
+    fun sendPickedImage(memberUids: List<String>, uri: Uri, caption: String = "") {
+        viewModelScope.launch {
+            _mediaUploadProgress.value = 0.08f
+            try {
+                val picked = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectAndCompressImage(container.appContext, uri)
+                }
+                if (picked == null || picked.localFilePath.isNullOrBlank()) {
+                    _actionError.value = "Unable to read selected image"
+                    return@launch
+                }
+                val file = File(picked.localFilePath)
+                val uploadRes = container.mediaTransferRepository.uploadChatMedia(
+                    chatId = chatId,
+                    localFile = file,
+                    displayName = picked.displayName,
+                    mimeType = picked.mimeType,
+                    onProgress = { p -> _mediaUploadProgress.value = p.coerceIn(0.1f, 0.98f) }
+                )
+                val finalUrl = uploadRes.getOrElse { err ->
+                    _actionError.value = err.message ?: "Image upload failed — sending local preview"
+                    picked.uriString
+                }
+                container.preferencesRepository.addMediaUsageBytes(picked.sizeBytes)
+                val res = container.chatRepository.sendMessage(
+                    chatId = chatId,
+                    memberUids = memberUids,
+                    text = caption,
+                    type = MessageType.IMAGE,
+                    mediaUrl = finalUrl,
+                    mediaName = picked.displayName,
+                    mediaSize = picked.sizeBytes
+                )
+                if (res.isFailure) {
+                    _actionError.value = "Image queued — tap retry if needed"
+                }
+            } finally {
+                _mediaUploadProgress.value = null
+            }
+        }
+    }
+
+    fun sendPickedVideo(memberUids: List<String>, uri: Uri, caption: String = "") {
+        viewModelScope.launch {
+            _mediaUploadProgress.value = 0.05f
+            try {
+                val inspected = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectPickedFile(container.appContext, uri)
+                }
+                if (inspected.sizeBytes > MediaUtils.MAX_CLOUD_MEDIA_BYTES) {
+                    _actionError.value = "Video exceeds 24 MB cross-device limit"
+                    return@launch
+                }
+                val copied = withContext(Dispatchers.IO) {
+                    MediaUtils.copyUriToDurableFile(container.appContext, uri, prefix = "vid", maxBytes = MediaUtils.MAX_CLOUD_MEDIA_BYTES)
+                }
+                if (copied == null || copied.localFilePath.isNullOrBlank()) {
+                    _actionError.value = "Unable to prepare selected video (max 24 MB)"
+                    return@launch
+                }
+                val file = File(copied.localFilePath)
+                val uploadRes = container.mediaTransferRepository.uploadChatMedia(
+                    chatId = chatId,
+                    localFile = file,
+                    displayName = copied.displayName,
+                    mimeType = copied.mimeType,
+                    onProgress = { p -> _mediaUploadProgress.value = p.coerceIn(0.1f, 0.98f) }
+                )
+                val finalUrl = uploadRes.getOrElse { err ->
+                    _actionError.value = err.message ?: "Video upload failed"
+                    return@launch
+                }
+                container.preferencesRepository.addMediaUsageBytes(copied.sizeBytes)
+                val res = container.chatRepository.sendMessage(
+                    chatId = chatId,
+                    memberUids = memberUids,
+                    text = caption,
+                    type = MessageType.VIDEO,
+                    mediaUrl = finalUrl,
+                    mediaName = copied.displayName,
+                    mediaSize = copied.sizeBytes
+                )
+                if (res.isFailure) {
+                    _actionError.value = "Video queued — tap retry if needed"
+                }
+            } finally {
+                _mediaUploadProgress.value = null
+            }
+        }
+    }
+
+    fun sendPickedDocument(memberUids: List<String>, uri: Uri, caption: String = "") {
+        viewModelScope.launch {
+            _mediaUploadProgress.value = 0.05f
+            try {
+                val inspected = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectPickedFile(container.appContext, uri)
+                }
+                if (inspected.sizeBytes > MediaUtils.MAX_CLOUD_MEDIA_BYTES) {
+                    _actionError.value = "Document exceeds 24 MB cross-device limit"
+                    return@launch
+                }
+                val copied = withContext(Dispatchers.IO) {
+                    MediaUtils.copyUriToDurableFile(container.appContext, uri, prefix = "doc", maxBytes = MediaUtils.MAX_CLOUD_MEDIA_BYTES)
+                }
+                if (copied == null || copied.localFilePath.isNullOrBlank()) {
+                    _actionError.value = "Unable to read selected document (max 24 MB)"
+                    return@launch
+                }
+                val file = File(copied.localFilePath)
+                val uploadRes = container.mediaTransferRepository.uploadChatMedia(
+                    chatId = chatId,
+                    localFile = file,
+                    displayName = copied.displayName,
+                    mimeType = copied.mimeType,
+                    onProgress = { p -> _mediaUploadProgress.value = p.coerceIn(0.1f, 0.98f) }
+                )
+                val finalUrl = uploadRes.getOrElse { err ->
+                    _actionError.value = err.message ?: "Document upload failed"
+                    return@launch
+                }
+                container.preferencesRepository.addMediaUsageBytes(copied.sizeBytes)
+                val res = container.chatRepository.sendMessage(
+                    chatId = chatId,
+                    memberUids = memberUids,
+                    text = caption,
+                    type = MessageType.DOCUMENT,
+                    mediaUrl = finalUrl,
+                    mediaName = copied.displayName,
+                    mediaSize = copied.sizeBytes
+                )
+                if (res.isFailure) {
+                    _actionError.value = "Document queued — tap retry if needed"
+                }
+            } finally {
+                _mediaUploadProgress.value = null
+            }
+        }
+    }
+
     fun sendMedia(
         memberUids: List<String>,
         type: MessageType,
@@ -175,14 +323,37 @@ class ChatDetailViewModel(
         }
     }
 
+    fun resolveMediaFile(mediaUrl: String, fallbackName: String?, onResult: (Result<File>) -> Unit) {
+        viewModelScope.launch {
+            val res = container.mediaTransferRepository.resolveToLocalFile(mediaUrl, fallbackName)
+            onResult(res)
+        }
+    }
+
     fun forwardMessage(targetChat: ChatThread, msg: ChatMessage) {
         viewModelScope.launch {
+            val finalMediaUrl = if (!msg.mediaUrl.isNullOrBlank() && targetChat.id != chatId) {
+                val resolved = container.mediaTransferRepository.resolveToLocalFile(msg.mediaUrl, msg.mediaName).getOrNull()
+                if (resolved != null && resolved.exists()) {
+                    val mime = MediaUtils.guessMimeTypeFromName(msg.mediaName ?: resolved.name)
+                    container.mediaTransferRepository.uploadChatMedia(
+                        chatId = targetChat.id,
+                        localFile = resolved,
+                        displayName = msg.mediaName ?: resolved.name,
+                        mimeType = mime
+                    ).getOrNull() ?: msg.mediaUrl
+                } else {
+                    msg.mediaUrl
+                }
+            } else {
+                msg.mediaUrl
+            }
             container.chatRepository.sendMessage(
                 chatId = targetChat.id,
                 memberUids = targetChat.participants,
                 text = msg.text,
                 type = msg.messageTypeEnum(),
-                mediaUrl = msg.mediaUrl,
+                mediaUrl = finalMediaUrl,
                 mediaName = msg.mediaName,
                 mediaSize = msg.mediaSize,
                 forwarded = true
@@ -228,7 +399,22 @@ class ChatDetailViewModel(
     }
 
     fun updateGroupInfo(name: String, description: String?, photoUrl: String?) {
-        viewModelScope.launch { container.chatRepository.updateGroupInfo(chatId, name, description, photoUrl) }
+        viewModelScope.launch {
+            val syncedPhoto = if (!photoUrl.isNullOrBlank() && (photoUrl.startsWith("file://") || photoUrl.startsWith("content://"))) {
+                val local = container.mediaTransferRepository.resolveToLocalFile(photoUrl, "group_avatar.jpg").getOrNull()
+                if (local != null) {
+                    container.mediaTransferRepository.uploadChatMedia(
+                        chatId = chatId,
+                        localFile = local,
+                        displayName = "group_avatar.jpg",
+                        mimeType = "image/jpeg"
+                    ).getOrNull() ?: photoUrl
+                } else photoUrl
+            } else {
+                photoUrl
+            }
+            container.chatRepository.updateGroupInfo(chatId, name, description, syncedPhoto)
+        }
     }
 
     fun updateGroupPermissions(editMode: GroupRoleMode, sendMode: GroupRoleMode, inviteEnabled: Boolean, inviteCode: String?) {

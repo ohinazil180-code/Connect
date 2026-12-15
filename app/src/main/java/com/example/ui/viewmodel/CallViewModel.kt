@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.webrtc.EglBase
+import org.webrtc.VideoTrack
 
 enum class CallUiPhase {
     IDLE,
@@ -46,6 +48,7 @@ data class ActiveCallUiState(
     val isCameraOn: Boolean = false,
     val isFrontCamera: Boolean = true,
     val isMinimizedPiP: Boolean = false,
+    val isSwappedPiP: Boolean = false,
     val selectedAudioRoute: AudioRouteKind = AudioRouteKind.EARPIECE,
     val availableAudioOutputs: List<AudioOutputOption> = emptyList(),
     val networkQuality: String = "Good",
@@ -53,6 +56,11 @@ data class ActiveCallUiState(
     val incomingVideoUpgradePrompt: Boolean = false,
     val streamCall: Call? = null,
     val streamConfigured: Boolean = false,
+    val eglBaseContext: EglBase.Context? = null,
+    val localWebRtcTrack: VideoTrack? = null,
+    val remoteWebRtcTracks: Map<String, VideoTrack> = emptyMap(),
+    val remoteCameraStates: Map<String, Boolean> = emptyMap(),
+    val webRtcActive: Boolean = false,
     val isIncomingCall: Boolean = false,
     val errorBanner: String? = null
 )
@@ -65,14 +73,70 @@ class CallViewModel(
     private val _state = MutableStateFlow(ActiveCallUiState())
     val state: StateFlow<ActiveCallUiState> = _state.asStateFlow()
 
+    private val webRtcManager get() = container.callRepository.webRtcManager
+
     private var timerJob: Job? = null
     private var ringTimeoutJob: Job? = null
     private var callDocObserverJob: Job? = null
     private var callStartupJob: Job? = null
     private val endedOrLoggedCallIds = mutableSetOf<String>()
 
+    init {
+        viewModelScope.launch {
+            webRtcManager.localVideoTrack.collect { track ->
+                _state.update {
+                    it.copy(
+                        localWebRtcTrack = track,
+                        eglBaseContext = webRtcManager.eglBaseContext
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            webRtcManager.remoteVideoTracks.collect { tracks ->
+                _state.update {
+                    it.copy(
+                        remoteWebRtcTracks = tracks,
+                        eglBaseContext = webRtcManager.eglBaseContext
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            webRtcManager.remoteCameraEnabled.collect { states ->
+                _state.update { it.copy(remoteCameraStates = states) }
+            }
+        }
+        viewModelScope.launch {
+            webRtcManager.isFrontCamera.collect { front ->
+                _state.update { it.copy(isFrontCamera = front) }
+            }
+        }
+        viewModelScope.launch {
+            webRtcManager.isWebRtcActive.collect { active ->
+                _state.update { it.copy(webRtcActive = active) }
+            }
+        }
+        viewModelScope.launch {
+            webRtcManager.connectionQualityLabel.collect { quality ->
+                if (_state.value.webRtcActive) {
+                    _state.update { it.copy(networkQuality = quality) }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        webRtcManager.endSession()
+    }
+
     fun clearErrorBanner() {
         _state.update { it.copy(errorBanner = null) }
+    }
+
+    fun swapLocalRemotePiP() {
+        _state.update { it.copy(isSwappedPiP = !it.isSwappedPiP) }
     }
 
     fun refreshAudioOutputs() {
@@ -110,15 +174,21 @@ class CallViewModel(
             elapsedSec = 0L,
             isMuted = false,
             isCameraOn = callType == CallType.VIDEO,
+            isFrontCamera = true,
             selectedAudioRoute = initialRoute,
             availableAudioOutputs = container.callRepository.getAvailableAudioOutputs(),
             streamCall = null,
             streamConfigured = container.callRepository.isStreamConfigured(),
+            eglBaseContext = webRtcManager.eglBaseContext,
             isIncomingCall = false
         )
 
         callStartupJob?.cancel()
         callStartupJob = viewModelScope.launch {
+            if (!container.callRepository.isStreamConfigured()) {
+                webRtcManager.startLocalPreview(isVideo = callType == CallType.VIDEO)
+            }
+
             val recordResult = container.callRepository.createCallRecord(
                 chatId = chat.id,
                 callType = callType,
@@ -126,6 +196,7 @@ class CallViewModel(
                 participants = cappedParticipants
             )
             val callId = recordResult.getOrElse { err ->
+                webRtcManager.endSession()
                 _state.value = ActiveCallUiState(
                     phase = CallUiPhase.IDLE,
                     errorBanner = err.localizedMessage ?: "Could not connect call. Please try again."
@@ -133,6 +204,7 @@ class CallViewModel(
                 return@launch
             }
             if (_state.value.phase == CallUiPhase.IDLE) {
+                webRtcManager.endSession()
                 container.callRepository.updateCallStatus(callId, CallStatus.MISSED, 0L)
                 return@launch
             }
@@ -149,13 +221,19 @@ class CallViewModel(
                 }
             }
 
-            // Initialize/join Stream Video in background so UI never freezes waiting for token/media server
-            val streamCall = container.callRepository.startStreamCall(
-                callId = callId,
-                participantIds = cappedParticipants,
-                isVideo = _state.value.isCameraOn
-            )
+            // Try Stream Video when configured, otherwise immediately start built-in WebRTC P2P session
+            val streamCall = if (container.callRepository.isStreamConfigured()) {
+                container.callRepository.startStreamCall(
+                    callId = callId,
+                    participantIds = cappedParticipants,
+                    isVideo = _state.value.isCameraOn
+                )
+            } else {
+                null
+            }
+
             if (streamCall != null && _state.value.callId == callId && _state.value.phase != CallUiPhase.IDLE) {
+                webRtcManager.endSession()
                 try {
                     streamCall.microphone.setEnabled(!_state.value.isMuted)
                     streamCall.camera.setEnabled(_state.value.isCameraOn)
@@ -166,6 +244,15 @@ class CallViewModel(
                         streamConfigured = container.callRepository.isStreamConfigured()
                     )
                 }
+            } else if (_state.value.callId == callId && _state.value.phase != CallUiPhase.IDLE) {
+                webRtcManager.startSession(
+                    callId = callId,
+                    localUid = uid,
+                    participantIds = cappedParticipants,
+                    isInitiator = true,
+                    isVideo = _state.value.isCameraOn
+                )
+                webRtcManager.setMuted(_state.value.isMuted)
             }
         }
     }
@@ -253,6 +340,7 @@ class CallViewModel(
         ringTimeoutJob?.cancel()
         timerJob?.cancel()
         callDocObserverJob?.cancel()
+        webRtcManager.endSession()
         if (current.callId.isNotBlank() && !current.callId.startsWith("pending_") && endedOrLoggedCallIds.add(current.callId)) {
             container.callRepository.leaveStreamCall(current.callId)
             container.callRepository.logCallHistoryAndChatEvent(
@@ -270,7 +358,7 @@ class CallViewModel(
             )
         }
         if (showSummary) {
-            _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
+            _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false, streamCall = null) }
         } else {
             _state.value = ActiveCallUiState()
         }
@@ -317,18 +405,24 @@ class CallViewModel(
         _state.update {
             it.copy(
                 phase = CallUiPhase.ACTIVE,
-                selectedAudioRoute = route
+                selectedAudioRoute = route,
+                eglBaseContext = webRtcManager.eglBaseContext
             )
         }
         startDurationTimer()
 
         viewModelScope.launch {
             container.callRepository.updateCallStatus(current.callId, CallStatus.ACTIVE)
-            val streamCall = container.callRepository.joinStreamCall(
-                current.callId,
-                _state.value.isCameraOn
-            )
+            val streamCall = if (container.callRepository.isStreamConfigured()) {
+                container.callRepository.joinStreamCall(
+                    current.callId,
+                    _state.value.isCameraOn
+                )
+            } else {
+                null
+            }
             if (streamCall != null && _state.value.callId == current.callId && _state.value.phase != CallUiPhase.IDLE) {
+                webRtcManager.endSession()
                 try {
                     streamCall.microphone.setEnabled(!_state.value.isMuted)
                     streamCall.camera.setEnabled(_state.value.isCameraOn)
@@ -339,6 +433,15 @@ class CallViewModel(
                         streamConfigured = container.callRepository.isStreamConfigured()
                     )
                 }
+            } else if (_state.value.callId == current.callId && _state.value.phase != CallUiPhase.IDLE) {
+                webRtcManager.startSession(
+                    callId = current.callId,
+                    localUid = uid,
+                    participantIds = current.memberUids,
+                    isInitiator = false,
+                    isVideo = _state.value.isCameraOn
+                )
+                webRtcManager.setMuted(_state.value.isMuted)
             }
         }
     }
@@ -350,6 +453,7 @@ class CallViewModel(
         if (current.phase != CallUiPhase.INCOMING_RINGING) return
         ringTimeoutJob?.cancel()
         callDocObserverJob?.cancel()
+        webRtcManager.endSession()
         viewModelScope.launch {
             container.callRepository.updateCallStatus(current.callId, CallStatus.DECLINED, 0L)
             if (!quickReplyText.isNullOrBlank()) {
@@ -383,6 +487,7 @@ class CallViewModel(
         val current = _state.value
         timerJob?.cancel()
         callDocObserverJob?.cancel()
+        webRtcManager.endSession()
         container.callRepository.leaveStreamCall(current.callId)
         container.callRepository.updateCallStatus(current.callId, CallStatus.MISSED, 0L)
         container.callRepository.logCallHistoryAndChatEvent(
@@ -398,7 +503,7 @@ class CallViewModel(
             durationSec = 0L,
             emitChatEvent = true
         )
-        _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
+        _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false, streamCall = null) }
     }
 
     fun endCall() {
@@ -409,13 +514,14 @@ class CallViewModel(
         ringTimeoutJob?.cancel()
         timerJob?.cancel()
         callDocObserverJob?.cancel()
+        webRtcManager.endSession()
 
         if (current.callId.startsWith("pending_")) {
             _state.value = ActiveCallUiState()
             return
         }
 
-        _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false) }
+        _state.update { it.copy(phase = CallUiPhase.ENDED_SUMMARY, isMinimizedPiP = false, streamCall = null) }
         viewModelScope.launch {
             val wasConnected = current.elapsedSec > 0 || current.phase == CallUiPhase.ACTIVE
             val finalStatus = if (wasConnected) CallStatus.ENDED else CallStatus.MISSED
@@ -448,12 +554,14 @@ class CallViewModel(
 
     fun dismissSummary() {
         callDocObserverJob?.cancel()
+        webRtcManager.endSession()
         _state.value = ActiveCallUiState()
     }
 
     fun toggleMute() {
         val next = !_state.value.isMuted
         _state.update { it.copy(isMuted = next) }
+        webRtcManager.setMuted(next)
         viewModelScope.launch {
             try { _state.value.streamCall?.microphone?.setEnabled(!next) } catch (_: Exception) {}
         }
@@ -463,6 +571,7 @@ class CallViewModel(
         val next = !_state.value.isCameraOn
         val nextType = if (next) CallType.VIDEO else _state.value.callType
         _state.update { it.copy(isCameraOn = next, callType = nextType) }
+        webRtcManager.setCameraEnabled(next)
         viewModelScope.launch {
             try { _state.value.streamCall?.camera?.setEnabled(next) } catch (_: Exception) {}
         }
@@ -470,6 +579,7 @@ class CallViewModel(
 
     fun flipCamera() {
         _state.update { it.copy(isFrontCamera = !it.isFrontCamera) }
+        webRtcManager.flipCamera()
         viewModelScope.launch {
             try { _state.value.streamCall?.camera?.flip() } catch (_: Exception) {}
         }
@@ -484,6 +594,7 @@ class CallViewModel(
         val current = _state.value
         val merged = (current.memberUids + addedUids).distinct().take(8)
         _state.update { it.copy(memberUids = merged, isGroupCall = merged.size > 2 || it.isGroupCall) }
+        webRtcManager.updateParticipants(merged)
         viewModelScope.launch {
             container.callRepository.updateCallStatus(
                 callId = current.callId,

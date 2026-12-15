@@ -95,7 +95,9 @@ import com.example.ui.theme.FontSizePreset
 import com.example.ui.theme.LocalSaFFAtColors
 import com.example.util.FormatUtils
 import com.example.util.MediaUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -736,12 +738,17 @@ fun AppearanceScreen(
 ) {
     val ext = LocalSaFFAtColors.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val picked = MediaUtils.inspectAndCompressImage(context, uri)
-            if (picked != null) onSetWallpaper(WallpaperMode.CUSTOM_URI, picked.uriString)
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectAndCompressImage(context, uri)
+                }
+                if (picked != null) onSetWallpaper(WallpaperMode.CUSTOM_URI, picked.uriString)
+            }
         }
     }
 

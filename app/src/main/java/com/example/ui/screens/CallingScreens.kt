@@ -102,6 +102,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.UserPreferences
@@ -115,14 +116,71 @@ import com.example.ui.viewmodel.ActiveCallUiState
 import com.example.ui.viewmodel.CallUiPhase
 import com.example.util.FormatUtils
 import io.getstream.video.android.compose.ui.components.video.VideoRenderer
-import io.getstream.video.android.core.Call
 import kotlinx.coroutines.delay
+import org.webrtc.EglBase
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
 import kotlin.math.roundToInt
 
 private tailrec fun Context?.findCallActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findCallActivity()
     else -> null
+}
+
+@Composable
+fun WebRtcVideoSurface(
+    track: VideoTrack,
+    eglContext: EglBase.Context,
+    mirror: Boolean,
+    isOverlay: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    var rendererRef by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
+
+    DisposableEffect(rendererRef, track) {
+        val renderer = rendererRef
+        if (renderer != null) {
+            try {
+                track.addSink(renderer)
+            } catch (_: Exception) {}
+        }
+        onDispose {
+            if (renderer != null) {
+                try {
+                    track.removeSink(renderer)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    DisposableEffect(rendererRef) {
+        onDispose {
+            try {
+                rendererRef?.clearImage()
+                rendererRef?.release()
+            } catch (_: Exception) {}
+            rendererRef = null
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            SurfaceViewRenderer(ctx).apply {
+                init(eglContext, null)
+                setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                setEnableHardwareScaler(true)
+                setZOrderMediaOverlay(isOverlay)
+                setMirror(mirror)
+                rendererRef = this
+            }
+        },
+        update = { view ->
+            view.setMirror(mirror)
+        }
+    )
 }
 
 @Composable
@@ -168,7 +226,8 @@ fun OutgoingCallScreen(
     onToggleMute: () -> Unit,
     onOpenAudioPicker: () -> Unit,
     onToggleCamera: () -> Unit,
-    onMarkConnectedForPreview: () -> Unit,
+    onFlipCamera: () -> Unit = {},
+    onMarkConnectedForPreview: () -> Unit = {},
     onEndCall: () -> Unit
 ) {
     val ext = LocalSaFFAtColors.current
@@ -179,6 +238,9 @@ fun OutgoingCallScreen(
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "pulseScale"
     )
+    val hasLivePreview = callState.isCameraOn &&
+        callState.localWebRtcTrack != null &&
+        callState.eglBaseContext != null
 
     BackHandler { onEndCall() }
 
@@ -186,94 +248,116 @@ fun OutgoingCallScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ext.callBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 48.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = ext.onCallMuted, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (callState.callType == CallType.VIDEO) stringResource(R.string.call_type_video)
-                    else stringResource(R.string.call_type_audio),
-                    color = ext.onCallMuted,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-            Spacer(modifier = Modifier.height(36.dp))
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(136.dp)
-                        .scale(pulse)
-                        .clip(CircleShape)
-                        .background(ext.accent.copy(alpha = 0.16f))
-                )
-                UserAvatar(name = callState.title, photoUrl = callState.avatarUrl, size = 112.dp)
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = callState.title,
-                color = ext.onCall,
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center
+        if (hasLivePreview) {
+            WebRtcVideoSurface(
+                track = callState.localWebRtcTrack!!,
+                eglContext = callState.eglBaseContext!!,
+                mirror = callState.isFrontCamera,
+                isOverlay = false,
+                modifier = Modifier.fillMaxSize()
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.call_status_ringing),
-                color = ext.onCallMuted,
-                style = MaterialTheme.typography.bodyMedium
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.35f))
             )
-            if (!callState.streamConfigured) {
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = onMarkConnectedForPreview) {
-                    Text("Connect audio/video session", color = ext.accent)
-                }
-            }
         }
 
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = 24.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(24.dp)
         ) {
-            CallRoundControl(
-                icon = if (callState.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                label = if (callState.isMuted) stringResource(R.string.call_unmute) else stringResource(R.string.call_mute),
-                active = callState.isMuted,
-                onClick = onToggleMute,
-                tag = "outgoing_mute_button"
-            )
-            CallRoundControl(
-                icon = audioRouteIcon(callState.selectedAudioRoute),
-                label = stringResource(R.string.call_speaker),
-                active = callState.selectedAudioRoute == AudioRouteKind.SPEAKER,
-                onClick = onOpenAudioPicker,
-                tag = "outgoing_audio_button"
-            )
-            CallRoundControl(
-                icon = if (callState.isCameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                label = stringResource(R.string.call_video),
-                active = callState.isCameraOn,
-                onClick = onToggleCamera,
-                tag = "outgoing_camera_button"
-            )
-            CallRoundControl(
-                icon = Icons.Filled.CallEnd,
-                label = stringResource(R.string.call_end),
-                background = ext.callEnd,
-                onClick = onEndCall,
-                tag = "outgoing_end_button"
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = ext.onCallMuted, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (callState.callType == CallType.VIDEO) stringResource(R.string.call_type_video)
+                        else stringResource(R.string.call_type_audio),
+                        color = ext.onCallMuted,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                Spacer(modifier = Modifier.height(32.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(136.dp)
+                            .scale(pulse)
+                            .clip(CircleShape)
+                            .background(ext.accent.copy(alpha = 0.16f))
+                    )
+                    UserAvatar(name = callState.title, photoUrl = callState.avatarUrl, size = 112.dp)
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = callState.title,
+                    color = ext.onCall,
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.call_status_ringing),
+                    color = ext.onCallMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                CallRoundControl(
+                    icon = if (callState.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    label = if (callState.isMuted) stringResource(R.string.call_unmute) else stringResource(R.string.call_mute),
+                    active = callState.isMuted,
+                    onClick = onToggleMute,
+                    tag = "outgoing_mute_button"
+                )
+                CallRoundControl(
+                    icon = audioRouteIcon(callState.selectedAudioRoute),
+                    label = stringResource(R.string.call_speaker),
+                    active = callState.selectedAudioRoute == AudioRouteKind.SPEAKER,
+                    onClick = onOpenAudioPicker,
+                    tag = "outgoing_audio_button"
+                )
+                CallRoundControl(
+                    icon = if (callState.isCameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                    label = stringResource(R.string.call_video),
+                    active = callState.isCameraOn,
+                    onClick = onToggleCamera,
+                    tag = "outgoing_camera_button"
+                )
+                if (callState.isCameraOn) {
+                    CallRoundControl(
+                        icon = Icons.Filled.Cameraswitch,
+                        label = stringResource(R.string.call_flip),
+                        onClick = onFlipCamera,
+                        tag = "outgoing_flip_button"
+                    )
+                }
+                CallRoundControl(
+                    icon = Icons.Filled.CallEnd,
+                    label = stringResource(R.string.call_end),
+                    background = ext.callEnd,
+                    onClick = onEndCall,
+                    tag = "outgoing_end_button"
+                )
+            }
         }
     }
 }
@@ -408,6 +492,7 @@ fun ActiveCallScreen(
     onSelectAudioOutput: (AudioRouteKind) -> Unit,
     onAddParticipants: (List<String>) -> Unit,
     onPinParticipant: (String?) -> Unit,
+    onSwapPiP: () -> Unit = {},
     onMinimizePiP: () -> Unit,
     onRetryConnection: () -> Unit,
     onEndCall: () -> Unit
@@ -438,15 +523,24 @@ fun ActiveCallScreen(
         }
     }
 
-    // Auto-hide video controls after 3 seconds
-    LaunchedEffect(controlsVisible, callState.isCameraOn) {
-        if (controlsVisible && callState.isCameraOn && callState.callType == CallType.VIDEO) {
-            delay(3000L)
+    val streamCall = callState.streamCall
+    val remoteParticipants = streamCall?.state?.remoteParticipants?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val localParticipant = streamCall?.state?.localParticipant?.collectAsStateWithLifecycle()?.value
+    val eglContext = callState.eglBaseContext
+    val localWebRtcTrack = callState.localWebRtcTrack
+    val remoteWebRtcTracks = callState.remoteWebRtcTracks
+    val hasActiveRemoteVideo = remoteParticipants.any { it.video.value?.enabled == true } ||
+        remoteWebRtcTracks.entries.any { (rUid, _) -> callState.remoteCameraStates[rUid] ?: true }
+
+    // Auto-hide video controls after 5 seconds only when remote video is live
+    LaunchedEffect(controlsVisible, hasActiveRemoteVideo) {
+        if (controlsVisible && hasActiveRemoteVideo) {
+            delay(5000L)
             controlsVisible = false
         }
     }
 
-    // 3-second accidental hangup undo grace for 1:1 calls
+    // 3-second accidental hangup undo grace
     LaunchedEffect(showEndUndoToast) {
         if (showEndUndoToast) {
             delay(3000L)
@@ -467,13 +561,11 @@ fun ActiveCallScreen(
             .navigationBarsPadding()
             .clickable { controlsVisible = !controlsVisible }
     ) {
-        val streamCall = callState.streamCall
-        val remoteParticipants = streamCall?.state?.remoteParticipants?.collectAsStateWithLifecycle()?.value ?: emptyList()
-        val localParticipant = streamCall?.state?.localParticipant?.collectAsStateWithLifecycle()?.value
+        val showVideoStage = callState.isCameraOn || callState.callType == CallType.VIDEO || hasActiveRemoteVideo
 
         // Main stage (Video or Group Grid or Audio Stage)
-        if (callState.isCameraOn || remoteParticipants.any { it.video.value != null }) {
-            if (callState.isGroupCall && remoteParticipants.size > 1) {
+        if (showVideoStage) {
+            if (callState.isGroupCall && streamCall != null && remoteParticipants.size > 1) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(12.dp),
@@ -492,7 +584,7 @@ fun ActiveCallScreen(
                                 .background(ext.callSurface)
                                 .clickable { onPinParticipant(pUserId) }
                         ) {
-                            if (streamCall != null && videoState != null) {
+                            if (videoState != null && videoState!!.enabled) {
                                 VideoRenderer(
                                     modifier = Modifier.fillMaxSize(),
                                     call = streamCall,
@@ -515,48 +607,128 @@ fun ActiveCallScreen(
                         }
                     }
                 }
-            } else {
-                // 1:1 or Pinned video feed
+            } else if (callState.isGroupCall && streamCall == null && callState.memberUids.count { it != uid } > 1) {
+                val remoteUids = callState.memberUids.filter { it != uid }.take(6)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(remoteUids, key = { it }) { rUid ->
+                        val track = remoteWebRtcTracks[rUid]
+                        val camOn = callState.remoteCameraStates[rUid] ?: (track != null)
+                        val rUser = directoryByUid[rUid]
+                        val rName = rUser?.name ?: "Friend"
+                        Box(
+                            modifier = Modifier
+                                .height(210.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(ext.callSurface)
+                                .clickable { onPinParticipant(rUid) }
+                        ) {
+                            if (track != null && camOn && eglContext != null) {
+                                WebRtcVideoSurface(
+                                    track = track,
+                                    eglContext = eglContext,
+                                    mirror = false,
+                                    isOverlay = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    UserAvatar(name = rName, photoUrl = rUser?.photoUrl, size = 64.dp)
+                                }
+                            }
+                            Text(
+                                text = rName,
+                                color = ext.onCall,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(8.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (streamCall != null) {
                 val primaryRemote = remoteParticipants.firstOrNull {
                     callState.pinnedParticipantId == null || it.userId.value == callState.pinnedParticipantId
                 } ?: remoteParticipants.firstOrNull()
                 val remoteVideo = primaryRemote?.video?.collectAsStateWithLifecycle()?.value
-                if (streamCall != null && remoteVideo != null) {
+                if (remoteVideo != null && remoteVideo.enabled) {
                     VideoRenderer(
                         modifier = Modifier.fillMaxSize(),
                         call = streamCall,
                         video = remoteVideo
                     )
                 } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                    RemoteVideoPlaceholder(
+                        title = callState.title,
+                        avatarUrl = callState.avatarUrl,
+                        statusLabel = FormatUtils.formatDurationMmSs(callState.elapsedSec, preferences.banglaDigits)
+                    )
+                }
+            } else {
+                // Built-in WebRTC 1:1 / Pinned stage (supports tapping PiP to swap local & remote)
+                val primaryRemoteUid = remoteWebRtcTracks.keys.firstOrNull {
+                    callState.pinnedParticipantId == null || it == callState.pinnedParticipantId
+                } ?: remoteWebRtcTracks.keys.firstOrNull()
+                val primaryRemoteTrack = primaryRemoteUid?.let { remoteWebRtcTracks[it] }
+                val remoteCamEnabled = primaryRemoteUid?.let { callState.remoteCameraStates[it] ?: true } ?: false
+
+                val mainIsLocal = callState.isSwappedPiP && callState.isCameraOn && localWebRtcTrack != null && eglContext != null
+                if (mainIsLocal && localWebRtcTrack != null && eglContext != null) {
+                    WebRtcVideoSurface(
+                        track = localWebRtcTrack,
+                        eglContext = eglContext,
+                        mirror = callState.isFrontCamera,
+                        isOverlay = false,
                         modifier = Modifier.fillMaxSize()
-                    ) {
-                        UserAvatar(name = callState.title, photoUrl = callState.avatarUrl, size = 112.dp)
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(callState.title, color = ext.onCall, style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            text = FormatUtils.formatDurationMmSs(callState.elapsedSec, preferences.banglaDigits),
-                            color = ext.onCallMuted,
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                    )
+                } else if (primaryRemoteTrack != null && remoteCamEnabled && eglContext != null) {
+                    WebRtcVideoSurface(
+                        track = primaryRemoteTrack,
+                        eglContext = eglContext,
+                        mirror = false,
+                        isOverlay = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    val statusHint = when {
+                        primaryRemoteUid != null && !remoteCamEnabled -> "Camera off · ${FormatUtils.formatDurationMmSs(callState.elapsedSec, preferences.banglaDigits)}"
+                        else -> "Connecting video… · ${FormatUtils.formatDurationMmSs(callState.elapsedSec, preferences.banglaDigits)}"
                     }
+                    RemoteVideoPlaceholder(
+                        title = callState.title,
+                        avatarUrl = callState.avatarUrl,
+                        statusLabel = statusHint
+                    )
                 }
             }
 
-            // Draggable Local PiP self-view
-            if (callState.isCameraOn) {
+            // Draggable Self-View / Swapped PiP
+            val primaryRemoteUid = remoteWebRtcTracks.keys.firstOrNull {
+                callState.pinnedParticipantId == null || it == callState.pinnedParticipantId
+            } ?: remoteWebRtcTracks.keys.firstOrNull()
+            val primaryRemoteTrack = primaryRemoteUid?.let { remoteWebRtcTracks[it] }
+            val remoteCamEnabled = primaryRemoteUid?.let { callState.remoteCameraStates[it] ?: true } ?: false
+            val showWebRtcPiP = (callState.isCameraOn && localWebRtcTrack != null) ||
+                (callState.isSwappedPiP && primaryRemoteTrack != null && remoteCamEnabled)
+
+            if (callState.isCameraOn || showWebRtcPiP) {
                 val localVideo = localParticipant?.video?.collectAsStateWithLifecycle()?.value
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 72.dp, end = 16.dp)
                         .offset { IntOffset(pipOffsetX.roundToInt(), pipOffsetY.roundToInt()) }
-                        .size(width = 106.dp, height = 148.dp)
+                        .size(width = 112.dp, height = 156.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(ext.callSurface)
                         .border(1.dp, ext.onCallMuted.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .clickable { if (streamCall == null) onSwapPiP() }
                         .pointerInput(Unit) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
@@ -565,11 +737,36 @@ fun ActiveCallScreen(
                             }
                         }
                 ) {
-                    if (streamCall != null && localVideo != null) {
+                    if (streamCall != null && localVideo != null && localVideo.enabled) {
                         VideoRenderer(modifier = Modifier.fillMaxSize(), call = streamCall, video = localVideo)
+                    } else if (streamCall == null && eglContext != null) {
+                        val pipTrack = if (callState.isSwappedPiP) primaryRemoteTrack else localWebRtcTrack
+                        val pipVisible = if (callState.isSwappedPiP) (pipTrack != null && remoteCamEnabled) else (callState.isCameraOn && pipTrack != null)
+                        val pipMirror = if (callState.isSwappedPiP) false else callState.isFrontCamera
+                        if (pipVisible && pipTrack != null) {
+                            WebRtcVideoSurface(
+                                track = pipTrack,
+                                eglContext = eglContext,
+                                mirror = pipMirror,
+                                isOverlay = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = if (callState.isCameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                                    contentDescription = "Your camera",
+                                    tint = ext.onCall
+                                )
+                            }
+                        }
                     } else {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(Icons.Filled.Videocam, contentDescription = "Your camera", tint = ext.onCall)
+                            Icon(
+                                imageVector = if (callState.isCameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                                contentDescription = "Your camera",
+                                tint = ext.onCall
+                            )
                         }
                     }
                 }
@@ -793,12 +990,7 @@ fun ActiveCallScreen(
                                     .size(56.dp)
                                     .combinedClickable(
                                         onClick = {
-                                            if (callState.isGroupCall) {
-                                                // Short tap on group call prompts; long-press ends immediately
-                                                showEndUndoToast = true
-                                            } else {
-                                                showEndUndoToast = true
-                                            }
+                                            showEndUndoToast = true
                                         },
                                         onLongClick = { onEndCall() }
                                     )
@@ -835,7 +1027,13 @@ fun ActiveCallScreen(
                 Text(stringResource(R.string.call_info_title), style = MaterialTheme.typography.titleMedium)
                 Text("Media encrypted in transit (SRTP / DTLS)")
                 Text("Network quality: ${callState.networkQuality}")
-                Text("Media session: ${if (callState.streamConfigured) "Connected" else "Connecting…"}")
+                Text(
+                    "Media session: " + when {
+                        callState.streamCall != null -> "Connected (HD SFU)"
+                        callState.webRtcActive -> "Connected (P2P WebRTC)"
+                        else -> "Connecting…"
+                    }
+                )
                 Text("Participants (${callState.memberUids.size}/8)")
                 callState.memberUids.forEach { mUid ->
                     Text("• ${if (mUid == uid) "You" else (directoryByUid[mUid]?.name ?: mUid)}")
@@ -1089,4 +1287,36 @@ private fun audioRouteIcon(kind: AudioRouteKind): ImageVector = when (kind) {
     AudioRouteKind.BLUETOOTH -> Icons.Filled.Bluetooth
     AudioRouteKind.WIRED -> Icons.Filled.Headset
     AudioRouteKind.EARPIECE -> Icons.Filled.PhoneInTalk
+}
+
+@Composable
+private fun RemoteVideoPlaceholder(
+    title: String,
+    avatarUrl: String?,
+    statusLabel: String
+) {
+    val ext = LocalSaFFAtColors.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        UserAvatar(name = title, photoUrl = avatarUrl, size = 112.dp)
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            color = ext.onCall,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = statusLabel,
+            color = ext.onCallMuted,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+    }
 }

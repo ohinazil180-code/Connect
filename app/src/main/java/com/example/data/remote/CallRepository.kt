@@ -60,6 +60,7 @@ class CallRepository(
     private val chatRepository: ChatRepository
 ) {
     private val auth = Firebase.auth
+    val webRtcManager: WebRtcCallManager = WebRtcCallManager(appContext, db)
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -82,10 +83,16 @@ class CallRepository(
                 if (StreamVideo.isInstalled) {
                     StreamVideo.instance()
                 } else {
-                    val tokenResult = withTimeoutOrNull(22_000L) {
+                    val firebaseIdToken = try {
+                        auth.currentUser?.getIdToken(false)?.await()?.token
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val tokenResult = withTimeoutOrNull(9_000L) {
                         StreamTokenGenerator.fetchOrGenerateTokenWithConfig(
                             userId = uid,
-                            appSecret = BuildConfig.STREAM_APP_SECRET
+                            appSecret = BuildConfig.STREAM_APP_SECRET,
+                            firebaseIdToken = firebaseIdToken
                         )
                     } ?: return@withLock null
                     val apiKey = tokenResult.apiKey?.takeIf { it.isNotBlank() }
@@ -142,19 +149,23 @@ class CallRepository(
         }
         val call = getStreamCall(callId) ?: return null
         return try {
-            val result = call.create(memberIds = participantIds)
-            if (result.isSuccess) {
+            val createRes = call.create(memberIds = participantIds)
+            if (createRes.isSuccess) {
                 call.ring()
-                call.microphone.setEnabled(true)
-                call.camera.setEnabled(isVideo)
-                call.join()
             }
+            val joinRes = call.join(create = true)
+            if (!joinRes.isSuccess) {
+                Log.w("CallRepo", "Stream join failed on startStreamCall; using WebRTC fallback")
+                return null
+            }
+            call.microphone.setEnabled(true)
+            call.camera.setEnabled(isVideo)
             call
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("CallRepo", "Stream call setup issue: ${e.message}")
-            call
+            null
         }
     }
 
@@ -171,15 +182,19 @@ class CallRepository(
         }
         val call = getStreamCall(callId) ?: return null
         return try {
+            val joinRes = call.join(create = true)
+            if (!joinRes.isSuccess) {
+                Log.w("CallRepo", "Stream join failed on joinStreamCall; using WebRTC fallback")
+                return null
+            }
             call.microphone.setEnabled(true)
             call.camera.setEnabled(isVideo)
-            call.join(create = true)
             call
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("CallRepo", "Stream join issue: ${e.message}")
-            call
+            null
         }
     }
 

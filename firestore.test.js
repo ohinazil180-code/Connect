@@ -269,3 +269,85 @@ test("Calls ledger, terminal state locking, and per-user call history", async ()
   );
   await assertFails(bobDb.collection("callHistory").doc(ALICE_UID).collection("entries").get());
 });
+
+test("Cross-device media chunks, WebRTC signals, and userAvatars participant isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 3000);
+
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("chat_media").set({
+      type: "direct",
+      participants: [ALICE_UID, BOB_UID],
+      admins: [ALICE_UID],
+      createdBy: ALICE_UID,
+      inviteEnabled: false,
+      editInfoMode: "admins",
+      sendMessagesMode: "everyone",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice uploads media chunk; Bob reads; Charlie denied
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("chat_media").collection("mediaChunks").doc("m1_0").set({
+      senderId: ALICE_UID,
+      mediaId: "m1",
+      index: 0,
+      totalChunks: 1,
+      dataBase64: "SGVsbG8=",
+      mimeType: "image/jpeg",
+      fileName: "photo.jpg",
+      sizeBytes: 5,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("chats").doc("chat_media").collection("mediaChunks").where("mediaId", "==", "m1").get());
+  await assertFails(charlieDb.collection("chats").doc("chat_media").collection("mediaChunks").doc("m1_0").get());
+
+  // Call and WebRTC signals isolation
+  await assertSucceeds(
+    aliceDb.collection("calls").doc("call_vid_1").set({
+      chatId: "chat_media",
+      callType: "video",
+      groupCall: false,
+      initiatorId: ALICE_UID,
+      participants: [ALICE_UID, BOB_UID],
+      status: "ringing",
+      durationSec: 0,
+      startedAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("calls").doc("call_vid_1").collection("signals").doc("sig_1").set({
+      senderId: ALICE_UID,
+      targetId: BOB_UID,
+      kind: "offer",
+      sdp: "v=0...",
+      sdpType: "offer",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("calls").doc("call_vid_1").collection("signals").get());
+  await assertFails(charlieDb.collection("calls").doc("call_vid_1").collection("signals").get());
+
+  // User avatar ownership
+  await assertSucceeds(
+    aliceDb.collection("userAvatars").doc(ALICE_UID).set({
+      uid: ALICE_UID,
+      dataBase64: "AQID",
+      mimeType: "image/jpeg",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("userAvatars").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("userAvatars").doc(ALICE_UID).set({
+    uid: ALICE_UID,
+    dataBase64: "AQID",
+    mimeType: "image/jpeg",
+    updatedAt: now,
+  }));
+});

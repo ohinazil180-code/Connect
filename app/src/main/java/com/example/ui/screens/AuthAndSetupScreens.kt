@@ -89,7 +89,9 @@ import com.example.data.remote.AuthRepository
 import com.example.ui.components.UserAvatar
 import com.example.ui.theme.LocalSaFFAtColors
 import com.example.util.MediaUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SplashScreen() {
@@ -746,13 +748,18 @@ fun ProfileSetupScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val compressed = MediaUtils.inspectAndCompressImage(
-                    context = context,
-                    uri = uri,
-                    maxLongSide = MediaUtils.PROFILE_IMAGE_DIM
-                )
+                val compressed = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectAndCompressImage(
+                        context = context,
+                        uri = uri,
+                        maxLongSide = MediaUtils.PROFILE_IMAGE_DIM
+                    )
+                }
                 if (compressed != null) {
                     photoUrl = compressed.uriString
+                    errorMsg = null
+                } else {
+                    errorMsg = "Could not load selected image."
                 }
             }
         }

@@ -6,6 +6,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -60,7 +64,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Search
@@ -78,6 +84,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -127,9 +134,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.SaFFAtChAtApplication
 import com.example.data.local.AppLanguage
 import com.example.data.local.UserPreferences
 import com.example.data.local.WallpaperMode
@@ -197,6 +207,7 @@ fun ChatScreen(
     val replyingTo by viewModel.replyingTo.collectAsStateWithLifecycle()
     val editingMessage by viewModel.editingMessage.collectAsStateWithLifecycle()
     val actionError by viewModel.actionError.collectAsStateWithLifecycle()
+    val mediaUploadProgress by viewModel.mediaUploadProgress.collectAsStateWithLifecycle()
 
     val directoryByUid = remember(directoryUsers) { directoryUsers.associateBy { it.uid } }
     val peerUid = remember(chat, uid) { if (chat.isGroupChat()) null else chat.participants.firstOrNull { it != uid } }
@@ -213,7 +224,8 @@ fun ChatScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var infoMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardMessage by remember { mutableStateOf<ChatMessage?>(null) }
-    var zoomMediaUrl by remember { mutableStateOf<String?>(null) }
+    var zoomMediaMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var activeVideoMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showAiSummarySheet by remember { mutableStateOf(false) }
     var hasUnreadDividerBelow by remember { mutableStateOf(false) }
@@ -278,19 +290,8 @@ fun ChatScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val picked = MediaUtils.inspectAndCompressImage(context, uri)
-            if (picked != null) {
-                viewModel.sendMedia(
-                    memberUids = chat.participants,
-                    type = MessageType.IMAGE,
-                    mediaUri = picked.uriString,
-                    mediaName = picked.displayName,
-                    mediaSize = picked.sizeBytes,
-                    caption = ""
-                )
-            } else {
-                scope.launch { snackbarHostState.showSnackbar("Unable to read selected image") }
-            }
+            if (!chat.isAcceptedFor(uid)) onAcceptRequest()
+            viewModel.sendPickedImage(memberUids = chat.participants, uri = uri)
         }
     }
 
@@ -298,19 +299,8 @@ fun ChatScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val picked = MediaUtils.inspectPickedFile(context, uri)
-            if (picked.sizeBytes > MediaUtils.MAX_VIDEO_BYTES) {
-                scope.launch { snackbarHostState.showSnackbar("Video exceeds 64 MB limit") }
-            } else {
-                viewModel.sendMedia(
-                    memberUids = chat.participants,
-                    type = MessageType.VIDEO,
-                    mediaUri = picked.uriString,
-                    mediaName = picked.displayName,
-                    mediaSize = picked.sizeBytes,
-                    caption = ""
-                )
-            }
+            if (!chat.isAcceptedFor(uid)) onAcceptRequest()
+            viewModel.sendPickedVideo(memberUids = chat.participants, uri = uri)
         }
     }
 
@@ -322,19 +312,8 @@ fun ChatScreen(
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {
             }
-            val picked = MediaUtils.inspectPickedFile(context, uri)
-            if (picked.sizeBytes > MediaUtils.MAX_DOC_BYTES) {
-                scope.launch { snackbarHostState.showSnackbar("Document exceeds 50 MB limit") }
-            } else {
-                viewModel.sendMedia(
-                    memberUids = chat.participants,
-                    type = MessageType.DOCUMENT,
-                    mediaUri = picked.uriString,
-                    mediaName = picked.displayName,
-                    mediaSize = picked.sizeBytes,
-                    caption = ""
-                )
-            }
+            if (!chat.isAcceptedFor(uid)) onAcceptRequest()
+            viewModel.sendPickedDocument(memberUids = chat.participants, uri = uri)
         }
     }
 
@@ -353,13 +332,41 @@ fun ChatScreen(
         allMessages.firstOrNull { it.id == pid }
     }
 
-    if (zoomMediaUrl != null) {
-        BackHandler { zoomMediaUrl = null }
+    if (zoomMediaMessage != null) {
+        val currentZoom = zoomMediaMessage!!
+        BackHandler { zoomMediaMessage = null }
         ZoomableMediaViewer(
-            mediaUrl = zoomMediaUrl!!,
-            onDismiss = { zoomMediaUrl = null }
+            mediaUrl = currentZoom.mediaUrl ?: "",
+            mediaName = currentZoom.mediaName,
+            onShare = {
+                val url = currentZoom.mediaUrl ?: return@ZoomableMediaViewer
+                viewModel.resolveMediaFile(url, currentZoom.mediaName) { res ->
+                    res.onSuccess { file ->
+                        val shared = MediaUtils.shareFileWithFileProvider(
+                            context,
+                            file,
+                            MediaUtils.guessMimeTypeFromName(currentZoom.mediaName ?: file.name)
+                        )
+                        if (!shared) scope.launch { snackbarHostState.showSnackbar("Unable to share image") }
+                    }.onFailure {
+                        scope.launch { snackbarHostState.showSnackbar("Failed to prepare image for sharing") }
+                    }
+                }
+            },
+            onDismiss = { zoomMediaMessage = null }
         )
         return
+    }
+
+    if (activeVideoMessage != null) {
+        val currentVid = activeVideoMessage!!
+        BackHandler { activeVideoMessage = null }
+        InAppVideoPlayerDialog(
+            mediaUrl = currentVid.mediaUrl ?: "",
+            mediaName = currentVid.mediaName ?: "Video",
+            resolveMediaFile = { url, name, cb -> viewModel.resolveMediaFile(url, name, cb) },
+            onDismiss = { activeVideoMessage = null }
+        )
     }
 
     Scaffold(
@@ -713,14 +720,25 @@ fun ChatScreen(
                                                 }
                                                 selectedMessage = msg
                                             },
-                                            onMediaClick = { url -> zoomMediaUrl = url },
+                                            onMediaClick = { _ ->
+                                                if (msg.messageTypeEnum() == MessageType.VIDEO) {
+                                                    activeVideoMessage = msg
+                                                } else {
+                                                    zoomMediaMessage = msg
+                                                }
+                                            },
                                             onDocClick = { url ->
-                                                try {
-                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    context.startActivity(intent)
-                                                } catch (_: Exception) {
-                                                    scope.launch { snackbarHostState.showSnackbar("No app found to open this file") }
+                                                scope.launch { snackbarHostState.showSnackbar("Preparing ${msg.mediaName ?: "file"}…") }
+                                                viewModel.resolveMediaFile(url, msg.mediaName) { res ->
+                                                    res.onSuccess { file ->
+                                                        val mime = MediaUtils.guessMimeTypeFromName(msg.mediaName ?: file.name)
+                                                        val opened = MediaUtils.openFileWithFileProvider(context, file, mime)
+                                                        if (!opened) {
+                                                            scope.launch { snackbarHostState.showSnackbar("No app found to open this file") }
+                                                        }
+                                                    }.onFailure { err ->
+                                                        scope.launch { snackbarHostState.showSnackbar(err.message ?: "Unable to open file") }
+                                                    }
                                                 }
                                             },
                                             onQuickReact = { emoji -> viewModel.react(msg, emoji) }
@@ -798,6 +816,28 @@ fun ChatScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (mediaUploadProgress != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            val pct = ((mediaUploadProgress ?: 0f) * 100).toInt().coerceIn(1, 100)
+                            Text(
+                                text = "Sending attachment… $pct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { mediaUploadProgress ?: 0f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -983,7 +1023,7 @@ fun ChatScreen(
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.attach_video)) },
-                    supportingContent = { Text("Up to 64 MB") },
+                    supportingContent = { Text("MP4 / clips up to 24 MB") },
                     leadingContent = { Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {
                         showAttachSheet = false
@@ -992,7 +1032,7 @@ fun ChatScreen(
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.attach_document)) },
-                    supportingContent = { Text("PDF, docs & files up to 50 MB") },
+                    supportingContent = { Text("PDF, docs & files up to 24 MB") },
                     leadingContent = { Icon(Icons.Filled.Description, null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {
                         showAttachSheet = false
@@ -1528,10 +1568,40 @@ private fun MessageBubbleRow(
                         }
                         MessageType.IMAGE -> {
                             if (!message.mediaUrl.isNullOrBlank()) {
-                                AsyncImage(
+                                SubcomposeAsyncImage(
                                     model = message.mediaUrl,
                                     contentDescription = message.mediaName ?: "Photo",
                                     contentScale = ContentScale.Crop,
+                                    loading = {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                                        }
+                                    },
+                                    error = {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .padding(12.dp)
+                                        ) {
+                                            Icon(Icons.Filled.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = message.mediaName ?: "Photo unavailable",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(190.dp)
@@ -1553,8 +1623,16 @@ private fun MessageBubbleRow(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(10.dp)
                                 ) {
-                                    Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Filled.PlayArrow, null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = message.mediaName ?: "Video",
@@ -1564,7 +1642,7 @@ private fun MessageBubbleRow(
                                         )
                                         message.mediaSize?.let {
                                             Text(
-                                                text = FormatUtils.formatBytes(it, useBanglaDigits),
+                                                text = "${FormatUtils.formatBytes(it, useBanglaDigits)} · Tap to play",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = ext.secondaryText
                                             )
@@ -1594,7 +1672,7 @@ private fun MessageBubbleRow(
                                         )
                                         message.mediaSize?.let {
                                             Text(
-                                                text = FormatUtils.formatBytes(it, useBanglaDigits),
+                                                text = "${FormatUtils.formatBytes(it, useBanglaDigits)} · Tap to open",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = ext.secondaryText
                                             )
@@ -1678,6 +1756,8 @@ private fun MessageBubbleRow(
 @Composable
 private fun ZoomableMediaViewer(
     mediaUrl: String,
+    mediaName: String? = null,
+    onShare: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
@@ -1687,12 +1767,29 @@ private fun ZoomableMediaViewer(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        AsyncImage(
+        SubcomposeAsyncImage(
             model = mediaUrl,
-            contentDescription = "Zoomable image",
+            contentDescription = mediaName ?: "Zoomable image",
             contentScale = ContentScale.Fit,
+            loading = {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CircularProgressIndicator(color = Color.White)
+                }
+            },
+            error = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize().padding(24.dp)
+                ) {
+                    Icon(Icons.Filled.BrokenImage, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Unable to load image", color = Color.White)
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(
@@ -1708,15 +1805,117 @@ private fun ZoomableMediaViewer(
                     }
                 )
         )
-        IconButton(
-            onClick = onDismiss,
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(16.dp)
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(8.dp)
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close viewer", tint = Color.White)
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close viewer", tint = Color.White)
+            }
+            if (onShare != null) {
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share or save image", tint = Color.White)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun InAppVideoPlayerDialog(
+    mediaUrl: String,
+    mediaName: String,
+    resolveMediaFile: (String, String?, (Result<java.io.File>) -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var localFile by remember(mediaUrl) { mutableStateOf<java.io.File?>(null) }
+    var loadError by remember(mediaUrl) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(mediaUrl) {
+        resolveMediaFile(mediaUrl, mediaName) { res ->
+            res.onSuccess { localFile = it }
+                .onFailure { loadError = it.message ?: "Unable to load video" }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = mediaName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        text = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black)
+            ) {
+                when {
+                    localFile != null -> {
+                        val f = localFile!!
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    val controller = MediaController(ctx)
+                                    controller.setAnchorView(this)
+                                    setMediaController(controller)
+                                    setVideoURI(Uri.fromFile(f))
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = false
+                                        start()
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        loadError = "Video format unsupported by built-in player"
+                                        true
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    loadError != null -> {
+                        Text(loadError!!, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+                    }
+                    else -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = Color.White)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Loading video…", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (localFile != null) {
+                TextButton(
+                    onClick = {
+                        MediaUtils.openFileWithFileProvider(
+                            context,
+                            localFile!!,
+                            MediaUtils.guessMimeTypeFromName(mediaName)
+                        )
+                    }
+                ) {
+                    Icon(Icons.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open external")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 private fun Modifier.pointerInputZoom(onTransform: (Float, Offset) -> Unit): Modifier =
@@ -1735,13 +1934,52 @@ fun MediaGalleryScreen(
 ) {
     val ext = LocalSaFFAtColors.current
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val mediaTransfer = remember(context) {
+        (context.applicationContext as? SaFFAtChAtApplication)?.container?.mediaTransferRepository
+    }
 
-    if (previewImageUrl != null) {
-        BackHandler { previewImageUrl = null }
-        ZoomableMediaViewer(mediaUrl = previewImageUrl!!, onDismiss = { previewImageUrl = null })
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var previewImageMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    var previewVideoMsg by remember { mutableStateOf<ChatMessage?>(null) }
+
+    if (previewImageMsg != null) {
+        val currentImg = previewImageMsg!!
+        BackHandler { previewImageMsg = null }
+        ZoomableMediaViewer(
+            mediaUrl = currentImg.mediaUrl ?: "",
+            mediaName = currentImg.mediaName,
+            onShare = {
+                scope.launch {
+                    val file = mediaTransfer?.resolveToLocalFile(currentImg.mediaUrl ?: "", currentImg.mediaName)?.getOrNull()
+                    if (file != null) {
+                        MediaUtils.shareFileWithFileProvider(context, file, MediaUtils.guessMimeTypeFromName(currentImg.mediaName ?: file.name))
+                    } else {
+                        snackbarHostState.showSnackbar("Unable to share image")
+                    }
+                }
+            },
+            onDismiss = { previewImageMsg = null }
+        )
         return
+    }
+
+    if (previewVideoMsg != null) {
+        val vid = previewVideoMsg!!
+        BackHandler { previewVideoMsg = null }
+        InAppVideoPlayerDialog(
+            mediaUrl = vid.mediaUrl ?: "",
+            mediaName = vid.mediaName ?: "Video",
+            resolveMediaFile = { url, name, cb ->
+                scope.launch {
+                    val res = mediaTransfer?.resolveToLocalFile(url, name)
+                        ?: Result.failure(IllegalStateException("Media resolver unavailable"))
+                    cb(res)
+                }
+            },
+            onDismiss = { previewVideoMsg = null }
+        )
     }
 
     val messages = (messagesState as? UiState.Success)?.data ?: emptyList()
@@ -1754,6 +1992,7 @@ fun MediaGalleryScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -1790,15 +2029,48 @@ fun MediaGalleryScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(mediaItems, key = { it.id }) { msg ->
-                                AsyncImage(
-                                    model = msg.mediaUrl,
-                                    contentDescription = msg.mediaName ?: "Shared media",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .height(110.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { previewImageUrl = msg.mediaUrl }
-                                )
+                                if (msg.messageTypeEnum() == MessageType.VIDEO) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .height(110.dp)
+                                            .clickable { previewVideoMsg = msg }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(8.dp)) {
+                                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play video", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = msg.mediaName ?: "Video",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    SubcomposeAsyncImage(
+                                        model = msg.mediaUrl,
+                                        contentDescription = msg.mediaName ?: "Shared photo",
+                                        contentScale = ContentScale.Crop,
+                                        loading = {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+                                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                            }
+                                        },
+                                        error = {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+                                                Icon(Icons.Filled.BrokenImage, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .height(110.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { previewImageMsg = msg }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1838,10 +2110,17 @@ fun MediaGalleryScreen(
                                     supportingContent = { Text(FormatUtils.formatBytes(msg.mediaSize ?: 0L)) },
                                     leadingContent = { Icon(Icons.Filled.Description, null, tint = MaterialTheme.colorScheme.primary) },
                                     modifier = Modifier.clickable {
-                                        msg.mediaUrl?.let { url ->
-                                            try {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            } catch (_: Exception) {
+                                        val url = msg.mediaUrl ?: return@clickable
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Preparing ${msg.mediaName ?: "file"}…")
+                                            val file = mediaTransfer?.resolveToLocalFile(url, msg.mediaName)?.getOrNull()
+                                            if (file != null) {
+                                                val mime = MediaUtils.guessMimeTypeFromName(msg.mediaName ?: file.name)
+                                                if (!MediaUtils.openFileWithFileProvider(context, file, mime)) {
+                                                    snackbarHostState.showSnackbar("No app found to open this file")
+                                                }
+                                            } else {
+                                                snackbarHostState.showSnackbar("Unable to open file")
                                             }
                                         }
                                     }

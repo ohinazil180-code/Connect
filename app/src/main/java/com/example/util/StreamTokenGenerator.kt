@@ -28,7 +28,8 @@ object StreamTokenGenerator {
     suspend fun fetchOrGenerateTokenWithConfig(
         userId: String,
         appSecret: String,
-        serverUrl: String = "https://saffatchat-server.onrender.com/"
+        serverUrl: String = "https://saffatchat-server.onrender.com/",
+        firebaseIdToken: String? = null
     ): StreamTokenResult = withContext(Dispatchers.IO) {
         val cleanServer = serverUrl.trimEnd('/')
         val encodedUid = try {
@@ -39,39 +40,24 @@ object StreamTokenGenerator {
 
         val jsonBody = """{"user_id":"${escapeJson(userId)}","userId":"${escapeJson(userId)}"}"""
 
-        // First probe primary GET endpoint (15s allows Render cold start; once warm, responses are fast)
-        when (val first = tryFetchGet("$cleanServer/token?user_id=$encodedUid", timeoutMs = 15000)) {
-            is FetchAttempt.Success -> return@withContext first.result
+        // Try POST /token first (primary endpoint on Render server), then GET /token?user_id=...
+        when (val firstPost = tryFetchPost("$cleanServer/token", jsonBody, timeoutMs = 4500, authToken = firebaseIdToken)) {
+            is FetchAttempt.Success -> return@withContext firstPost.result
             is FetchAttempt.NetworkError -> {
-                // Server unreachable or timed out: try one quick POST /token then bail out fast
-                when (val quickPost = tryFetchPost("$cleanServer/token", jsonBody, timeoutMs = 6000)) {
-                    is FetchAttempt.Success -> return@withContext quickPost.result
+                // Server unreachable or sleeping: try one quick GET then bail out cleanly
+                when (val quickGet = tryFetchGet("$cleanServer/token?user_id=$encodedUid", timeoutMs = 4500, authToken = firebaseIdToken)) {
+                    is FetchAttempt.Success -> return@withContext quickGet.result
                     else -> Unit
                 }
             }
             is FetchAttempt.HttpRejected -> {
-                // Server is awake and reachable; quickly try alternate routes (6s each)
-                val altGetUrls = listOf(
+                val altUrls = listOf(
+                    "$cleanServer/token?user_id=$encodedUid",
                     "$cleanServer/token?userId=$encodedUid",
-                    "$cleanServer/get-token?user_id=$encodedUid",
-                    "$cleanServer/?user_id=$encodedUid",
-                    "$cleanServer/token/$encodedUid",
-                    "$cleanServer/api/token?user_id=$encodedUid"
+                    "$cleanServer/get-token?user_id=$encodedUid"
                 )
-                for (urlStr in altGetUrls) {
-                    val attempt = tryFetchGet(urlStr, timeoutMs = 6000)
-                    if (attempt is FetchAttempt.Success) return@withContext attempt.result
-                    if (attempt is FetchAttempt.NetworkError) break
-                }
-
-                val postUrls = listOf(
-                    "$cleanServer/token",
-                    "$cleanServer/get-token",
-                    "$cleanServer/api/token",
-                    "$cleanServer/"
-                )
-                for (urlStr in postUrls) {
-                    val attempt = tryFetchPost(urlStr, jsonBody, timeoutMs = 6000)
+                for (urlStr in altUrls) {
+                    val attempt = tryFetchGet(urlStr, timeoutMs = 3500, authToken = firebaseIdToken)
                     if (attempt is FetchAttempt.Success) return@withContext attempt.result
                     if (attempt is FetchAttempt.NetworkError) break
                 }
@@ -94,10 +80,11 @@ object StreamTokenGenerator {
     suspend fun fetchOrGenerateToken(
         userId: String,
         appSecret: String,
-        serverUrl: String = "https://saffatchat-server.onrender.com/"
-    ): String = fetchOrGenerateTokenWithConfig(userId, appSecret, serverUrl).token
+        serverUrl: String = "https://saffatchat-server.onrender.com/",
+        firebaseIdToken: String? = null
+    ): String = fetchOrGenerateTokenWithConfig(userId, appSecret, serverUrl, firebaseIdToken).token
 
-    private fun tryFetchGet(urlStr: String, timeoutMs: Int): FetchAttempt {
+    private fun tryFetchGet(urlStr: String, timeoutMs: Int, authToken: String? = null): FetchAttempt {
         return try {
             val url = URL(urlStr)
             val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -105,6 +92,9 @@ object StreamTokenGenerator {
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 setRequestProperty("Accept", "application/json, text/plain, */*")
+                if (!authToken.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $authToken")
+                }
             }
             val code = connection.responseCode
             if (code in 200..299) {
@@ -125,7 +115,7 @@ object StreamTokenGenerator {
         }
     }
 
-    private fun tryFetchPost(urlStr: String, body: String, timeoutMs: Int): FetchAttempt {
+    private fun tryFetchPost(urlStr: String, body: String, timeoutMs: Int, authToken: String? = null): FetchAttempt {
         return try {
             val url = URL(urlStr)
             val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -135,6 +125,9 @@ object StreamTokenGenerator {
                 readTimeout = timeoutMs
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "application/json, text/plain, */*")
+                if (!authToken.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $authToken")
+                }
             }
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode

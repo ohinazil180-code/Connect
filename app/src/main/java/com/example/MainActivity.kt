@@ -969,6 +969,7 @@ private fun AuthenticatedAppRoot(
                                             showOutgoingAudioSheet = true
                                         },
                                         onToggleCamera = { callVm.toggleCamera() },
+                                        onFlipCamera = { callVm.flipCamera() },
                                         onMarkConnectedForPreview = { callVm.simulateOrMarkConnected() },
                                         onEndCall = { callVm.endCall() }
                                     )
@@ -1020,6 +1021,7 @@ private fun AuthenticatedAppRoot(
                                         onSelectAudioOutput = { callVm.selectAudioOutput(it) },
                                         onAddParticipants = { callVm.addParticipants(it) },
                                         onPinParticipant = { callVm.pinParticipant(it) },
+                                        onSwapPiP = { callVm.swapLocalRemotePiP() },
                                         onMinimizePiP = { callVm.setMinimizedPiP(true) },
                                         onRetryConnection = { callVm.retryConnection() },
                                         onEndCall = { callVm.endCall() }

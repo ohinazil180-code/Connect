@@ -89,7 +89,9 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.UserAvatar
 import com.example.ui.theme.LocalSaFFAtColors
 import com.example.util.MediaUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,7 +247,16 @@ fun NewGroupScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            groupPhotoUri = MediaUtils.inspectAndCompressImage(context, uri, MediaUtils.PROFILE_IMAGE_DIM)?.uriString
+            scope.launch {
+                val compressed = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectAndCompressImage(context, uri, MediaUtils.PROFILE_IMAGE_DIM)
+                }
+                if (compressed != null) {
+                    groupPhotoUri = compressed.uriString
+                } else {
+                    snackbarHostState.showSnackbar("Could not load selected image")
+                }
+            }
         }
     }
 
@@ -433,9 +444,15 @@ fun GroupInfoScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null && canEditInfo) {
-            val picked = MediaUtils.inspectAndCompressImage(context, uri, MediaUtils.PROFILE_IMAGE_DIM)
-            if (picked != null) {
-                onUpdateInfo(chat.name ?: "Group", chat.description, picked.uriString)
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    MediaUtils.inspectAndCompressImage(context, uri, MediaUtils.PROFILE_IMAGE_DIM)
+                }
+                if (picked != null) {
+                    onUpdateInfo(chat.name ?: "Group", chat.description, picked.uriString)
+                } else {
+                    snackbarHostState.showSnackbar("Could not load selected image")
+                }
             }
         }
     }

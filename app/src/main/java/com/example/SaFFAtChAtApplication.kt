@@ -8,12 +8,15 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import coil.Coil
+import coil.ImageLoader
 import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesRepository
 import com.example.data.remote.AiRepository
 import com.example.data.remote.AuthRepository
 import com.example.data.remote.CallRepository
 import com.example.data.remote.ChatRepository
+import com.example.data.remote.MediaTransferRepository
 import com.example.data.remote.RealtimePresenceRepository
 import com.example.data.remote.UserRepository
 import com.google.firebase.firestore.FirebaseFirestore
@@ -26,6 +29,9 @@ class AppContainer(context: Context) {
     val roomDb: AppDatabase by lazy { AppDatabase.getInstance(appContext) }
     val preferencesRepository: PreferencesRepository by lazy { PreferencesRepository(appContext) }
     val realtimePresenceRepository: RealtimePresenceRepository by lazy { RealtimePresenceRepository() }
+    val mediaTransferRepository: MediaTransferRepository by lazy {
+        MediaTransferRepository(appContext, firestore)
+    }
     val authRepository: AuthRepository by lazy {
         AuthRepository(appContext, firestore, roomDb, preferencesRepository, realtimePresenceRepository)
     }
@@ -63,6 +69,14 @@ class SaFFAtChAtApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .components {
+                    add(container.mediaTransferRepository.SaffatMediaFetcherFactory())
+                }
+                .crossfade(true)
+                .build()
+        )
         createNotificationChannels()
     }
 

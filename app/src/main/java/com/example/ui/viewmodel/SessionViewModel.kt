@@ -185,7 +185,15 @@ class SessionViewModel(
 
     fun saveProfile(name: String, username: String?, bio: String?, photoUrl: String?, onDone: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            val res = container.userRepository.saveProfileSetup(name, username, bio, photoUrl)
+            val syncedPhotoUrl = if (!photoUrl.isNullOrBlank() && (photoUrl.startsWith("file://") || photoUrl.startsWith("content://"))) {
+                val localFile = container.mediaTransferRepository.resolveToLocalFile(photoUrl, "avatar.jpg").getOrNull()
+                if (localFile != null && localFile.exists()) {
+                    container.mediaTransferRepository.uploadUserAvatar(uid, localFile).getOrNull() ?: photoUrl
+                } else photoUrl
+            } else {
+                photoUrl
+            }
+            val res = container.userRepository.saveProfileSetup(name, username, bio, syncedPhotoUrl)
             onDone(res)
         }
     }
@@ -212,7 +220,30 @@ class SessionViewModel(
         onReady: (Result<String>) -> Unit
     ) {
         viewModelScope.launch {
-            onReady(container.chatRepository.createGroupChat(name, description, photoUrl, memberUids, creatorName))
+            val isLocalPhoto = !photoUrl.isNullOrBlank() && (photoUrl.startsWith("file://") || photoUrl.startsWith("content://"))
+            val res = container.chatRepository.createGroupChat(
+                name = name,
+                description = description,
+                photoUrl = if (isLocalPhoto) null else photoUrl,
+                memberUids = memberUids,
+                creatorName = creatorName
+            )
+            if (res.isSuccess && isLocalPhoto) {
+                val newChatId = res.getOrNull()
+                val localFile = container.mediaTransferRepository.resolveToLocalFile(photoUrl!!, "group_avatar.jpg").getOrNull()
+                if (newChatId != null && localFile != null && localFile.exists()) {
+                    val uploaded = container.mediaTransferRepository.uploadChatMedia(
+                        chatId = newChatId,
+                        localFile = localFile,
+                        displayName = "group_avatar.jpg",
+                        mimeType = "image/jpeg"
+                    ).getOrNull()
+                    if (!uploaded.isNullOrBlank()) {
+                        container.chatRepository.updateGroupInfo(newChatId, name, description, uploaded)
+                    }
+                }
+            }
+            onReady(res)
         }
     }
 

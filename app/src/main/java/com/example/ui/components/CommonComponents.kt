@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.ui.theme.LocalSaFFAtColors
 import kotlin.math.abs
@@ -96,32 +96,38 @@ fun UserAvatar(
     }
     val fallbackBg = bgPalette[abs(name.hashCode()) % bgPalette.size]
 
+    val initialBox: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(fallbackBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initial,
+                color = Color.White,
+                style = if (size >= 64.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
     Box(modifier = modifier.size(size)) {
         if (!photoUrl.isNullOrBlank()) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = photoUrl,
                 contentDescription = "$name avatar",
                 contentScale = ContentScale.Crop,
+                loading = { initialBox() },
+                error = { initialBox() },
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(fallbackBg)
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(fallbackBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initial,
-                    color = Color.White,
-                    style = if (size >= 64.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            initialBox()
         }
         if (showOnlineDot && online) {
             Box(

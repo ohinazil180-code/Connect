@@ -242,6 +242,22 @@ service cloud.firestore {
       allow delete: if isValidId(uid) && isOwner(uid);
     }
 
+    // --- 2A. USER AVATARS (Cross-device profile photo thumbnails) ---
+    match /userAvatars/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if false;
+
+      allow create, update: if isValidId(uid) && isOwner(uid) &&
+        incoming().uid == uid &&
+        incoming().dataBase64 is string && incoming().dataBase64.size() <= 400000 &&
+        isValidStringBounds(incoming().mimeType, 3, 64) &&
+        isServerTimestampBound(incoming().updatedAt) &&
+        incoming().keys().hasAll(['uid', 'dataBase64', 'mimeType', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'dataBase64', 'mimeType', 'updatedAt']);
+
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+
     // --- 3. CHATS & GROUPS ---
     match /chats/{chatId} {
       allow get: if isSignedIn() && isValidId(chatId) && (resource == null || (request.auth.uid in existing().participants));
@@ -379,6 +395,30 @@ service cloud.firestore {
 
         allow delete: if isValidId(chatId) && isValidId(uid) && isOwner(uid);
       }
+
+      // --- 3C. MEDIA CHUNKS SUBCOLLECTION ---
+      match /mediaChunks/{chunkId} {
+        allow get, list: if isSignedIn() && isValidId(chatId) &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants);
+
+        allow create: if isSignedIn() && isValidId(chatId) && isValidId(chunkId) &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants) &&
+          incoming().senderId == request.auth.uid &&
+          isValidId(incoming().mediaId) &&
+          incoming().index is int && incoming().index >= 0 && incoming().index < 64 &&
+          incoming().totalChunks is int && incoming().totalChunks >= 1 && incoming().totalChunks <= 64 &&
+          incoming().dataBase64 is string && incoming().dataBase64.size() <= 800000 &&
+          isValidStringBounds(incoming().mimeType, 3, 128) &&
+          isValidStringBounds(incoming().fileName, 1, 256) &&
+          incoming().sizeBytes is int && incoming().sizeBytes >= 0 && incoming().sizeBytes <= 33554432 &&
+          isServerTimestampBound(incoming().createdAt) &&
+          incoming().keys().hasAll(['senderId', 'mediaId', 'index', 'totalChunks', 'dataBase64', 'mimeType', 'fileName', 'sizeBytes', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderId', 'mediaId', 'index', 'totalChunks', 'dataBase64', 'mimeType', 'fileName', 'sizeBytes', 'createdAt']);
+
+        allow update, delete: if false;
+      }
     }
 
     // --- 4. GROUP INVITES ---
@@ -429,6 +469,35 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'participants', 'answeredAt', 'endedAt', 'durationSec', 'participantStates', 'updatedAt']);
 
       allow delete: if false;
+
+      // --- 5A. WEBRTC SIGNALING SUBCOLLECTION ---
+      match /signals/{signalId} {
+        allow get, list: if isSignedIn() && isValidId(callId) &&
+          exists(/databases/$(database)/documents/calls/$(callId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.participants);
+
+        allow create: if isSignedIn() && isValidId(callId) && isValidId(signalId) &&
+          exists(/databases/$(database)/documents/calls/$(callId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.participants) &&
+          incoming().senderId == request.auth.uid &&
+          isValidId(incoming().targetId) &&
+          incoming().kind in ['offer', 'answer', 'candidate', 'camera'] &&
+          isValidOptionalString(incoming(), 'sdp', 25000) &&
+          isValidOptionalString(incoming(), 'sdpType', 32) &&
+          isValidOptionalString(incoming(), 'candidate', 2000) &&
+          isValidOptionalString(incoming(), 'sdpMid', 64) &&
+          (!( 'sdpMLineIndex' in incoming() ) || (incoming().sdpMLineIndex is int && incoming().sdpMLineIndex >= 0 && incoming().sdpMLineIndex <= 16)) &&
+          (!( 'cameraOn' in incoming() ) || incoming().cameraOn is bool) &&
+          isServerTimestampBound(incoming().createdAt) &&
+          incoming().keys().hasAll(['senderId', 'targetId', 'kind', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderId', 'targetId', 'kind', 'sdp', 'sdpType', 'candidate', 'sdpMid', 'sdpMLineIndex', 'cameraOn', 'createdAt']);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(signalId) &&
+          exists(/databases/$(database)/documents/calls/$(callId)) &&
+          (request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.participants);
+      }
     }
 
     // --- 6. PER-USER CALL HISTORY ---
