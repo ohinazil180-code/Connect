@@ -1,0 +1,144 @@
+name: Build and Release Debug APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Verify Java environment
+        run: |
+          java -version
+          echo "JAVA_HOME=$JAVA_HOME"
+          JAVA_VERSION=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F'.' '{print $1}')
+          if [ "$JAVA_VERSION" = "1" ]; then
+            JAVA_VERSION=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F'.' '{print $2}')
+          fi
+          echo "Detected Java major version: $JAVA_VERSION"
+          if [ -z "$JAVA_VERSION" ] || [ "$JAVA_VERSION" -lt 17 ]; then
+            echo "Error: Java version 17 or newer is required, but found version $JAVA_VERSION"
+            exit 1
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Create temporary debug keystore
+        run: |
+          if [ ! -f ./debug.keystore ]; then
+            keytool -genkey -v -keystore ./debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ ! -f ./debug.keystore ]; then
+            echo "Error: debug.keystore could not be created."
+            exit 1
+          fi
+          echo "debug.keystore successfully verified."
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Verify the APK
+        run: |
+          if [ ! -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
+            echo "Error: app/build/outputs/apk/debug/app-debug.apk does not exist."
+            echo "Searching inside app/build/outputs/apk:"
+            find app/build/outputs/apk -type f
+            exit 1
+          fi
+          if [ ! -s "app/build/outputs/apk/debug/app-debug.apk" ]; then
+            echo "Error: app/build/outputs/apk/debug/app-debug.apk is empty."
+            exit 1
+          fi
+          echo "APK verified successfully."
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Prepare APK release asset
+        id: prepare_asset
+        run: |
+          REPO_NAME=$(echo "${{ github.repository }}" | awk -F'/' '{print $2}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+          ASSET_DIR=$(mktemp -d)
+          ASSET_NAME="${REPO_NAME}-debug-build-${{ github.run_number }}.apk"
+          ASSET_PATH="$ASSET_DIR/$ASSET_NAME"
+          cp app/build/outputs/apk/debug/app-debug.apk "$ASSET_PATH"
+          echo "asset_path=$ASSET_PATH" >> $GITHUB_OUTPUT
+          echo "asset_name=$ASSET_NAME" >> $GITHUB_OUTPUT
+          echo "Prepared asset: $ASSET_PATH"
+
+      - name: Publish APK to GitHub Releases
+        id: publish_release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh --version
+          ASSET_PATH="${{ steps.prepare_asset.outputs.asset_path }}"
+          ASSET_NAME="${{ steps.prepare_asset.outputs.asset_name }}"
+          if [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ]; then
+            echo "Error: Release asset not found or empty."
+            exit 1
+          fi
+          TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          TITLE="Debug APK Build #${{ github.run_number }}"
+          NOTES="This is an automatically generated debug APK.
+          - Built by GitHub Actions
+          - Run number: ${{ github.run_number }}
+          - Run attempt: ${{ github.run_attempt }}
+          - Commit SHA: ${{ github.sha }}
+          - Intended for testing only (not a Play Store production release)
+          - Signed with temporary debug keystore."
+
+          gh release create "$TAG" \
+            --title "$TITLE" \
+            --notes "$NOTES" \
+            --target "${{ github.sha }}" \
+            --latest \
+            "$ASSET_PATH#$ASSET_NAME"
+
+      - name: Report APK download result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          if [ "${{ steps.publish_release.outcome }}" == "success" ]; then
+            echo "Release publishing succeeded!"
+            gh release view "$RELEASE_TAG" --json tagName,name,url,assets || true
+            RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/$RELEASE_TAG"
+            echo "Release URL: $RELEASE_URL"
+            echo "### APK Release Successful :rocket:" >> $GITHUB_STEP_SUMMARY
+            echo "The debug APK has been successfully published to GitHub Releases." >> $GITHUB_STEP_SUMMARY
+            echo "Direct Release URL: [$RELEASE_TAG]($RELEASE_URL)" >> $GITHUB_STEP_SUMMARY
+            echo "Asset filename: ${{ steps.prepare_asset.outputs.asset_name }}" >> $GITHUB_STEP_SUMMARY
+            echo "The normal Actions artifact 'app-debug-apk' is also available as a backup." >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Warning: GitHub Release publishing failed or was skipped."
+            echo "However, the APK build succeeded and the normal Actions artifact 'app-debug-apk' remains available."
+            echo "### APK Build Succeeded, Release Publishing Failed :warning:" >> $GITHUB_STEP_SUMMARY
+            echo "The debug APK was built successfully and uploaded as the Actions artifact 'app-debug-apk'." >> $GITHUB_STEP_SUMMARY
+            echo "Automatic GitHub Release publishing failed, but your build result is safe." >> $GITHUB_STEP_SUMMARY
+          fi

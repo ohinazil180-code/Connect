@@ -1,0 +1,250 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private authenticated user account and privacy/block configuration. Clients submit FieldValue.serverTimestamp() for createdAt, updatedAt, and lastSeen.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Google account email (private to owner)" },
+        "name": { "type": "string", "description": "Display name (2-40 chars)" },
+        "username": { "type": "string", "description": "Optional unique username (3-20 chars)" },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL or data URI" },
+        "bio": { "type": "string", "description": "Optional bio (up to 139 chars)" },
+        "online": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "privacy": { "type": "object", "description": "Map of privacy settings" },
+        "blocked": { "type": "array", "description": "List of blocked user UIDs (max 50)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "online", "lastSeen", "privacy", "blocked", "createdAt", "updatedAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Public non-PII discovery card for contact lookup and chat headers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "nameLower": { "type": "string" },
+        "username": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "online": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "privacyLastSeen": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "privacyPhoto": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "privacyAbout": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "privacyAddToGroups": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "privacyWhoCanCall": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "privacyOnlineStatus": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "nameLower", "online", "discoverable", "lastSeen", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "One-to-one or group conversation metadata.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["direct", "group"] },
+        "participants": { "type": "array", "description": "Up to 50 participant UIDs" },
+        "admins": { "type": "array", "description": "Admin UIDs" },
+        "createdBy": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "inviteEnabled": { "type": "boolean" },
+        "editInfoMode": { "type": "string", "enum": ["everyone", "admins"] },
+        "sendMessagesMode": { "type": "string", "enum": ["everyone", "admins"] },
+        "lastMessageText": { "type": "string" },
+        "lastMessageType": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "activeCallId": { "type": "string" },
+        "pinnedMessageId": { "type": "string" },
+        "archivedBy": { "type": "array" },
+        "pinnedBy": { "type": "array" },
+        "mutedBy": { "type": "array" },
+        "acceptedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "participants", "admins", "createdBy", "inviteEnabled", "editInfoMode", "sendMessagesMode", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message document inside a chat thread.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Denormalized participant UIDs for zero-lookup subcollection rules" },
+        "type": { "type": "string", "enum": ["text", "image", "video", "document", "system", "call"] },
+        "text": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "mediaName": { "type": "string" },
+        "mediaSize": { "type": "integer" },
+        "thumbnailUrl": { "type": "string" },
+        "replyToId": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "replyToSender": { "type": "string" },
+        "forwarded": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "reactions": { "type": "object" },
+        "deliveredTo": { "type": "array" },
+        "readBy": { "type": "array" },
+        "deletedFor": { "type": "array" },
+        "starredBy": { "type": "array" },
+        "deletedForAll": { "type": "boolean" },
+        "callId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "memberUids", "type", "text", "forwarded", "edited", "deletedForAll", "createdAt", "updatedAt"]
+    },
+    "TypingStatus": {
+      "title": "TypingStatus",
+      "description": "Ephemeral per-user typing state inside a chat.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "typing": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "memberUids", "typing", "updatedAt"]
+    },
+    "GroupInvitePreview": {
+      "title": "GroupInvitePreview",
+      "description": "Invite preview card resolved by invite code for joining a group.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "chatId": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "memberCount": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "chatId", "adminUid", "name", "memberCount", "enabled", "updatedAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Audio or video call metadata ledger synced alongside Stream Video SDK.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "groupCall": { "type": "boolean" },
+        "initiatorId": { "type": "string" },
+        "participants": { "type": "array" },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended", "missed", "declined"] },
+        "durationSec": { "type": "integer" },
+        "participantStates": { "type": "object" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "answeredAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "callType", "groupCall", "initiatorId", "participants", "status", "durationSec", "startedAt", "updatedAt"]
+    },
+    "CallHistoryEntry": {
+      "title": "CallHistoryEntry",
+      "description": "Owner-scoped call log entry.",
+      "type": "object",
+      "properties": {
+        "callId": { "type": "string" },
+        "chatId": { "type": "string" },
+        "peerUid": { "type": "string" },
+        "peerName": { "type": "string" },
+        "peerPhotoUrl": { "type": "string" },
+        "direction": { "type": "string", "enum": ["incoming", "outgoing", "missed"] },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "groupCall": { "type": "boolean" },
+        "durationSec": { "type": "integer" },
+        "hidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callId", "chatId", "peerName", "direction", "callType", "groupCall", "durationSec", "hidden", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Abuse report with optional snippet of recent messages.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reportedUid": { "type": "string" },
+        "chatId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "snippetMessages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reportedUid", "chatId", "reason", "createdAt"]
+    },
+    "FeedbackTicket": {
+      "title": "FeedbackTicket",
+      "description": "User help and feedback submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "message", "appVersion", "deviceModel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-private user account, privacy preferences, and block list."
+    },
+    "/userDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Public non-PII user discovery directory."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "1:1 and group chat threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages subcollection."
+    },
+    "/chats/{chatId}/typing/{uid}": {
+      "schema": { "$ref": "#/entities/TypingStatus" },
+      "description": "Typing indicators inside a chat."
+    },
+    "/groupInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/GroupInvitePreview" },
+      "description": "Group invite deep link previews."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Active and historical audio/video call sessions."
+    },
+    "/callHistory/{uid}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/CallHistoryEntry" },
+      "description": "Per-user call history mirror."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Abuse reports."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackTicket" },
+      "description": "User feedback submissions."
+    }
+  }
+}

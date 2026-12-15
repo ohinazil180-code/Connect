@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared Top App Bar -->
+    <header class="sticky top-0 z-20 bg-primary text-on-primary px-lg py-sm flex items-center justify-between min-h-[56px]">
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary">Profile</h1>
+      <div class="flex items-center gap-xs">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Search settings" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search</span>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="More options" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">more_vert</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex flex-col pb-lg">
+      <!-- Profile Identity Card -->
+      <section class="px-lg py-xl flex items-center gap-lg border-b border-light-outline">
+        <div class="relative shrink-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCV1roAwpQunzDyQIWXeXF2W5QQdt1SWyz1mIse7nO5nym56jRcFEFKZNr_PivO5UQAv778By0Zy8uHSQafMuf_NDLtCjpUxCCplunNXU7XZH8Ikq3lGJYrginmSfXS2yazIGv1izRMFxUVeupScBp4YXxMn2mLuljvFiu0qs673y14Vn3bkBcC6YuMgw9T9LkE6mH3-G-lweUaKDD15eufgGxlRm6HygReHHJmaBBMDOJsBpQH" alt="Saffat Karim" class="w-[80px] h-[80px] rounded-full object-cover">
+          <button type="button" aria-label="Edit profile photo" class="absolute -bottom-xs -right-xs w-[36px] h-[36px] rounded-full bg-accent text-on-accent shadow-sm inline-flex items-center justify-center border-2 border-light-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span>
+          </button>
+        </div>
+
+        <div class="flex-1 min-w-0 flex flex-col gap-xs">
+          <div class="flex items-center justify-between gap-sm">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Saffat Karim</h2>
+            <button type="button" aria-label="Show QR code" class="w-[40px] h-[40px] rounded-full inline-flex items-center justify-center text-primary hover:bg-light-surface-container shrink-0">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">qr_code_2</span>
+            </button>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">Available · Building SaFFAtChAt</p>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">+880 1712 345 678</span>
+        </div>
+      </section>
+
+      <!-- Settings & Privacy List -->
+      <!-- COMPONENT: list-leading-icon -->
+      <ul data-component-id="list-leading-icon" data-component-type="list" data-component-variant="with-leading-icon" class="divide-y divide-light-outline">
+        <li>
+          <a href="#" class="flex items-center gap-lg px-lg py-md min-h-[64px] bg-light-surface hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">lock</span>
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Privacy</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">Last seen, profile photo, app lock</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex items-center gap-lg px-lg py-md min-h-[64px] bg-light-surface hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">notifications</span>
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Notifications</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">Messages, groups, quiet hours</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex items-center gap-lg px-lg py-md min-h-[64px] bg-light-surface hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">palette</span>
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Theme &amp; Language</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">Light mode · English &amp; বাংলা</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex items-center gap-lg px-lg py-md min-h-[64px] bg-light-surface hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">data_usage</span>
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Storage and data</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">Network usage, media auto-download</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex items-center gap-lg px-lg py-md min-h-[64px] bg-light-surface hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant" aria-hidden="true">help</span>
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Help and feedback</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant truncate">FAQ, blocked users, contact us</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+        </li>
+      </ul>
+
+      <!-- Account Actions -->
+      <div class="px-lg pt-xl flex flex-col gap-md">
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full min-h-[48px] px-xl py-md rounded-full border border-light-outline bg-light-surface text-light-on-surface font-label text-label-lg inline-flex items-center justify-center gap-sm hover:bg-light-surface-container-low">
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-lg">Log out</span>
+        </button>
+
+        <button data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="w-full min-h-[48px] px-xl py-md rounded-full bg-error text-on-error font-label text-label-lg inline-flex items-center justify-center gap-sm">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete_forever</span>
+          <span data-design-text-token="label-lg">Delete account</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Shared 3-Tab Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="sticky bottom-0 z-20 bg-light-surface border-t border-light-outline grid grid-cols-3 min-h-[68px]">
+      <a href="#" class="flex flex-col items-center justify-center gap-xs py-sm text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="px-lg py-xs rounded-full inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chat</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Chats</span>
+      </a>
+      <a href="#" class="flex flex-col items-center justify-center gap-xs py-sm text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="px-lg py-xs rounded-full inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Groups</span>
+      </a>
+      <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-sm text-primary">
+        <span class="px-lg py-xs rounded-full bg-primary/10 inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Profile</span>
+      </a>
+    </nav>
+
+  </div>
+
+
+</body></html>

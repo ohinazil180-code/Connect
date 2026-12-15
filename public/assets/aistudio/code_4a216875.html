@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Media Gallery — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-20 bg-primary text-on-primary">
+      <div class="px-sm py-sm flex items-center gap-xs min-h-[56px]">
+        <button type="button" aria-label="Back to group info" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
+        </button>
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary truncate">Addabaz Squad</h1>
+      </div>
+
+      <!-- Media / Links / Docs Tabs -->
+      <div class="grid grid-cols-3 border-t border-on-primary/10" role="tablist" aria-label="Shared items">
+        <button type="button" role="tab" aria-selected="true" class="min-h-[44px] border-b-2 border-accent text-on-primary font-label text-label-lg">
+          <span data-design-text-token="label-lg">Media</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[44px] text-on-primary/80 font-label text-label-lg hover:text-on-primary">
+          <span data-design-text-token="label-lg">Links</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[44px] text-on-primary/80 font-label text-label-lg hover:text-on-primary">
+          <span data-design-text-token="label-lg">Docs</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-lg py-md flex flex-col gap-lg">
+      <section class="flex flex-col gap-sm">
+        <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">This week</h2>
+        <div class="grid grid-cols-3 gap-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDwBZOBytj3m6iNfs9_GRr8krKt_iNLhbV_XJnJxKhBSvHITNx2beops_Z42o8HPcpf4ifUMsx-YeZntVaLMAtbIvdWUo9PPzkf-oDdc0De2TcIKf6D-dFIWPupKMwxuQqrxlA_o7R6C1sY13J8zYhjgCGhH3tqvm8GVKXwPs-6bFHMlTKZz5Ps9lkwbk6iOdLh03fLSBa4b8Io43q3JThcPQATkSh5aw9s0g2kcZSHM-E5FzPPTxax1SrF" alt="Campus sunset" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBjIsqvaceZg2pnjwxVzrdxSi9jt55ErSuX5sRrymG6LoqwD4XY6s8aoh8Bo4jKGZRc4AGPzQRvx7hxE5eDnVXqM5ZVENNiJeP_MM4gqB61l7qnBGtztRN8nBkMwoE-iD7JXcxpIDW-wKd56Xl6UMyLONx0xONqNckLb3ScdiIyf_BlDcec_AJGWuj6JgkuODBrEduHZcznX-SoQZN638arhc5SN0bbLsWaJIg8VyjgLTTj0ko4sHbTsXvlaxeh" alt="Coffee hangout" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBLKya2LJjXQcEjUPUCDC5lkSH81FTtIxcIbbSm-S0v1aGr0H2XI8G-gXAPESco5pgXA2bFiOhduPwdKxKwfJOV-on2h3bq1zH_qSmESWc7Wz-WZboj85MzBxBPG6-f8IsNq-zVefY36CSjwuF2JRZPbwcWVIMNao4tFiCNnZX2_wNn2zdJ8rlek_tJ-6ltUaRF-aIDpsItpkPKen2KE3Q5DaBFTPZrjiQI1GwLvpao04wdoZKS_EvL782ZSOs" alt="Evening street food" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoefUnhfD3vPPoPpAeGMKN5I352em8d5U_kfHcbe_Pi-wnuQCoPhU5P7btankylJ8q10dSWRb21ZerLIjyLhyBxUnhVS_6mINO-FpQPnvsa5n7hmVC2JoxcmUmlGP1kXRsSUVtyy3VH6VGISZY6emyOF-lw7HCp-NrF6HgRF1F0enE4L-ReKwpubtPl2IATWLCehLrFqCI50n9gMGOAowdrWEtzzhamHFiP6kvQ7JIHvyxFgG3XGdd" alt="Friends at cafe" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDwBZOBytj3m6iNfs9_GRr8krKt_iNLhbV_XJnJxKhBSvHITNx2beops_Z42o8HPcpf4ifUMsx-YeZntVaLMAtbIvdWUo9PPzkf-oDdc0De2TcIKf6D-dFIWPupKMwxuQqrxlA_o7R6C1sY13J8zYhjgCGhH3tqvm8GVKXwPs-6bFHMlTKZz5Ps9lkwbk6iOdLh03fLSBa4b8Io43q3JThcPQATkSh5aw9s0g2kcZSHM-E5FzPPTxax1SrF" alt="Sunset walk" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBjIsqvaceZg2pnjwxVzrdxSi9jt55ErSuX5sRrymG6LoqwD4XY6s8aoh8Bo4jKGZRc4AGPzQRvx7hxE5eDnVXqM5ZVENNiJeP_MM4gqB61l7qnBGtztRN8nBkMwoE-iD7JXcxpIDW-wKd56Xl6UMyLONx0xONqNckLb3ScdiIyf_BlDcec_AJGWuj6JgkuODBrEduHZcznX-SoQZN638arhc5SN0bbLsWaJIg8VyjgLTTj0ko4sHbTsXvlaxeh" alt="Iced latte" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-sm">
+        <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">November</h2>
+        <div class="grid grid-cols-3 gap-xs">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBLKya2LJjXQcEjUPUCDC5lkSH81FTtIxcIbbSm-S0v1aGr0H2XI8G-gXAPESco5pgXA2bFiOhduPwdKxKwfJOV-on2h3bq1zH_qSmESWc7Wz-WZboj85MzBxBPG6-f8IsNq-zVefY36CSjwuF2JRZPbwcWVIMNao4tFiCNnZX2_wNn2zdJ8rlek_tJ-6ltUaRF-aIDpsItpkPKen2KE3Q5DaBFTPZrjiQI1GwLvpao04wdoZKS_EvL782ZSOs" alt="Night chai" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoefUnhfD3vPPoPpAeGMKN5I352em8d5U_kfHcbe_Pi-wnuQCoPhU5P7btankylJ8q10dSWRb21ZerLIjyLhyBxUnhVS_6mINO-FpQPnvsa5n7hmVC2JoxcmUmlGP1kXRsSUVtyy3VH6VGISZY6emyOF-lw7HCp-NrF6HgRF1F0enE4L-ReKwpubtPl2IATWLCehLrFqCI50n9gMGOAowdrWEtzzhamHFiP6kvQ7JIHvyxFgG3XGdd" alt="Squad meetup" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDwBZOBytj3m6iNfs9_GRr8krKt_iNLhbV_XJnJxKhBSvHITNx2beops_Z42o8HPcpf4ifUMsx-YeZntVaLMAtbIvdWUo9PPzkf-oDdc0De2TcIKf6D-dFIWPupKMwxuQqrxlA_o7R6C1sY13J8zYhjgCGhH3tqvm8GVKXwPs-6bFHMlTKZz5Ps9lkwbk6iOdLh03fLSBa4b8Io43q3JThcPQATkSh5aw9s0g2kcZSHM-E5FzPPTxax1SrF" alt="Lawn view" class="w-full h-[112px] rounded-sm object-cover cursor-pointer">
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

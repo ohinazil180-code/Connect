@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-20 bg-primary text-on-primary px-sm py-sm flex items-center gap-xs min-h-[56px]">
+      <button type="button" aria-label="Back to settings" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary">Privacy</h1>
+    </header>
+
+    <main class="flex-1 flex flex-col pb-xl">
+      <div class="px-lg py-sm bg-light-surface-container-low border-b border-light-outline">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Who can see my personal info</span>
+      </div>
+
+      <ul class="divide-y divide-light-outline">
+        <li class="flex items-center justify-between px-lg py-md min-h-[64px]">
+          <div>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Last seen &amp; online</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">My contacts</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </li>
+        <li class="flex items-center justify-between px-lg py-md min-h-[64px]">
+          <div>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Profile photo</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">My contacts</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </li>
+        <li class="flex items-center justify-between px-lg py-md min-h-[64px]">
+          <div>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">About</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">Everyone</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </li>
+        <li class="flex items-center justify-between px-lg py-md min-h-[64px]">
+          <div>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Groups</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">My contacts</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </li>
+      </ul>
+
+      <div class="px-lg py-sm bg-light-surface-container-low border-y border-light-outline mt-md">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Messaging &amp; security</span>
+      </div>
+
+      <ul class="divide-y divide-light-outline">
+        <li class="flex items-center justify-between gap-lg px-lg py-md min-h-[72px]">
+          <div class="flex-1">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Read receipts</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">If turned off, you won&#39;t send or see read ticks</span>
+          </div>
+          <input type="checkbox" checked class="w-[20px] h-[20px] rounded-sm border-light-outline text-primary focus:ring-primary">
+        </li>
+        <li class="flex items-center justify-between gap-lg px-lg py-md min-h-[72px]">
+          <div class="flex-1">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">App lock</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">Require fingerprint or PIN to open SaFFAtChAt</span>
+          </div>
+          <input type="checkbox" checked class="w-[20px] h-[20px] rounded-sm border-light-outline text-primary focus:ring-primary">
+        </li>
+        <li class="flex items-center justify-between gap-lg px-lg py-md min-h-[72px]">
+          <div class="flex-1">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block">Screenshot block</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant block">Prevent screenshots inside private chats</span>
+          </div>
+          <input type="checkbox" class="w-[20px] h-[20px] rounded-sm border-light-outline text-primary focus:ring-primary">
+        </li>
+      </ul>
+    </main>
+  </div>
+
+
+</body></html>

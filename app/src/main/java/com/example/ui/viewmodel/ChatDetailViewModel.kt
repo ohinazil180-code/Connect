@@ -1,0 +1,234 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.AppContainer
+import com.example.data.local.CachedMessageEntity
+import com.example.data.model.ChatMessage
+import com.example.data.model.ChatThread
+import com.example.data.model.GroupRoleMode
+import com.example.data.model.MessageType
+import com.example.data.model.TypingStatus
+import com.example.data.model.UiState
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatDetailViewModel(
+    val uid: String,
+    val chatId: String,
+    private val container: AppContainer
+) : ViewModel() {
+
+    private val pageLimit = MutableStateFlow(30L)
+    private var typingTimeoutJob: Job? = null
+
+    val messagesState: StateFlow<UiState<List<ChatMessage>>> = pageLimit
+        .flatMapLatest { limit -> container.chatRepository.observeMessages(chatId, limit) }
+        .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
+        .catch { error ->
+            val fsErr = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && error is CancellationException) throw error
+            emit(UiState.Error((fsErr ?: error).message ?: "Failed to load messages"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val cachedOutbox: StateFlow<List<CachedMessageEntity>> = container.chatRepository
+        .observeCachedMessages(chatId)
+        .map { list -> list.filter { it.pendingSend || it.sendFailed } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val typingUsers: StateFlow<List<TypingStatus>> = container.chatRepository
+        .observeTyping(chatId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val _replyingTo = MutableStateFlow<ChatMessage?>(null)
+    val replyingTo: StateFlow<ChatMessage?> = _replyingTo.asStateFlow()
+
+    private val _editingMessage = MutableStateFlow<ChatMessage?>(null)
+    val editingMessage: StateFlow<ChatMessage?> = _editingMessage.asStateFlow()
+
+    private val _actionError = MutableStateFlow<String?>(null)
+    val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    fun loadMoreMessages() {
+        pageLimit.value += 30L
+    }
+
+    fun setReplyingTo(message: ChatMessage?) {
+        _editingMessage.value = null
+        _replyingTo.value = message
+    }
+
+    fun setEditingMessage(message: ChatMessage?) {
+        _replyingTo.value = null
+        _editingMessage.value = message
+    }
+
+    fun clearActionError() {
+        _actionError.value = null
+    }
+
+    fun onComposerChanged(text: String, senderName: String, memberUids: List<String>) {
+        viewModelScope.launch {
+            container.chatRepository.saveDraft(chatId, text)
+            container.chatRepository.setTyping(chatId, senderName, memberUids, text.isNotBlank())
+        }
+        typingTimeoutJob?.cancel()
+        if (text.isNotBlank()) {
+            typingTimeoutJob = viewModelScope.launch {
+                delay(5000L)
+                container.chatRepository.setTyping(chatId, senderName, memberUids, false)
+            }
+        }
+    }
+
+    fun sendText(
+        memberUids: List<String>,
+        text: String,
+        senderName: String,
+        replyToSenderName: String?
+    ) {
+        val editing = _editingMessage.value
+        val replying = _replyingTo.value
+        viewModelScope.launch {
+            container.chatRepository.setTyping(chatId, senderName, memberUids, false)
+            if (editing != null) {
+                val res = container.chatRepository.editMessage(chatId, editing.id, text)
+                if (res.isFailure) _actionError.value = "Cannot edit after 15 minutes"
+                _editingMessage.value = null
+            } else {
+                val res = container.chatRepository.sendMessage(
+                    chatId = chatId,
+                    memberUids = memberUids,
+                    text = text,
+                    type = MessageType.TEXT,
+                    replyTo = replying,
+                    replyToSenderName = replyToSenderName
+                )
+                if (res.isFailure) {
+                    _actionError.value = "Queued offline — will send when connected"
+                }
+                _replyingTo.value = null
+            }
+        }
+    }
+
+    fun sendMedia(
+        memberUids: List<String>,
+        type: MessageType,
+        mediaUri: String,
+        mediaName: String,
+        mediaSize: Long,
+        caption: String
+    ) {
+        viewModelScope.launch {
+            container.preferencesRepository.addMediaUsageBytes(mediaSize)
+            val res = container.chatRepository.sendMessage(
+                chatId = chatId,
+                memberUids = memberUids,
+                text = caption,
+                type = type,
+                mediaUrl = mediaUri,
+                mediaName = mediaName,
+                mediaSize = mediaSize
+            )
+            if (res.isFailure) {
+                _actionError.value = "Media queued — tap retry if needed"
+            }
+        }
+    }
+
+    fun forwardMessage(targetChat: ChatThread, msg: ChatMessage) {
+        viewModelScope.launch {
+            container.chatRepository.sendMessage(
+                chatId = targetChat.id,
+                memberUids = targetChat.participants,
+                text = msg.text,
+                type = msg.messageTypeEnum(),
+                mediaUrl = msg.mediaUrl,
+                mediaName = msg.mediaName,
+                mediaSize = msg.mediaSize,
+                forwarded = true
+            )
+        }
+    }
+
+    fun retryOutbox() {
+        viewModelScope.launch {
+            container.chatRepository.flushOutboxQueue()
+        }
+    }
+
+    fun markRead(messages: List<ChatMessage>, readReceiptsEnabled: Boolean) {
+        viewModelScope.launch {
+            container.chatRepository.markMessagesDeliveredAndRead(chatId, messages, readReceiptsEnabled)
+        }
+    }
+
+    fun react(message: ChatMessage, emoji: String) {
+        viewModelScope.launch { container.chatRepository.reactToMessage(chatId, message, emoji) }
+    }
+
+    fun deleteForMe(messageId: String) {
+        viewModelScope.launch { container.chatRepository.deleteMessageForMe(chatId, messageId) }
+    }
+
+    fun deleteForEveryone(messageId: String) {
+        viewModelScope.launch {
+            val res = container.chatRepository.deleteMessageForEveryone(chatId, messageId)
+            if (res.isFailure) _actionError.value = "Delete for everyone is only allowed within 60 minutes"
+        }
+    }
+
+    fun toggleStar(message: ChatMessage) {
+        viewModelScope.launch { container.chatRepository.toggleStarMessage(chatId, message) }
+    }
+
+    fun togglePin(messageId: String, currentlyPinned: Boolean) {
+        viewModelScope.launch {
+            container.chatRepository.pinMessage(chatId, if (currentlyPinned) null else messageId)
+        }
+    }
+
+    fun updateGroupInfo(name: String, description: String?, photoUrl: String?) {
+        viewModelScope.launch { container.chatRepository.updateGroupInfo(chatId, name, description, photoUrl) }
+    }
+
+    fun updateGroupPermissions(editMode: GroupRoleMode, sendMode: GroupRoleMode, inviteEnabled: Boolean, inviteCode: String?) {
+        viewModelScope.launch {
+            container.chatRepository.updateGroupPermissions(chatId, editMode, sendMode, inviteEnabled, inviteCode)
+        }
+    }
+
+    fun promoteOrRemoveMember(chat: ChatThread, targetUid: String, makeAdmin: Boolean?, remove: Boolean) {
+        viewModelScope.launch {
+            container.chatRepository.promoteOrRemoveGroupMember(chat, targetUid, makeAdmin, remove)
+        }
+    }
+
+    fun addMembers(chat: ChatThread, uids: List<String>) {
+        viewModelScope.launch { container.chatRepository.addGroupMembers(chat, uids) }
+    }
+
+    fun exitGroup(chat: ChatThread, onExited: () -> Unit) {
+        viewModelScope.launch {
+            val res = container.chatRepository.exitGroup(chat)
+            if (res.isSuccess) onExited()
+        }
+    }
+}

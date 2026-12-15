@@ -1,0 +1,166 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Active 1:1 Audio Call — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-call-bg text-on-call font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto relative overflow-hidden flex flex-col justify-between bg-call-bg" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <img src="https://lh3.googleusercontent.com/aida/ALJJyrAd0tQ5All7Y982sogMNHuZS60_01JuVcsZX2Bc_PlTndv9C_bP_fI_TssJ5vaeKinbLjVtUnMiBkercPXFFB8LBMWpNwesf9htItMvw9BS75xQA2t0o4D1ISf_koh-FKQxBAttiR5-EeZlfq8lSrCed6GaB0jZncsE_KXEDKUzt2D1T4Kpf6GksdeNHOZOznhI0zyXrVG8XpUTtpaO4rxCG31sK0PrqqPscDR9RlwZ8sQIbwCW" alt aria-hidden="true" class="absolute inset-0 w-full h-full object-cover opacity-15 blur-xl scale-110 pointer-events-none">
+
+    <!-- Top Call Bar -->
+    <header class="relative z-10 px-sm py-md flex items-center justify-between min-h-[56px]">
+      <button type="button" aria-label="Minimize call" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-call hover:bg-call-surface">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">keyboard_arrow_down</span>
+      </button>
+      <div class="flex flex-col items-center text-center">
+        <h1 data-design-text-token="call-name" class="font-call text-call-name text-on-call">Rafi Ahmed</h1>
+        <span data-design-text-token="title-md" class="font-title text-title-md text-on-call-muted tabular-nums">04:18</span>
+      </div>
+      <button type="button" aria-label="Network quality good" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-accent hover:bg-call-surface">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">signal_cellular_alt</span>
+      </button>
+    </header>
+
+    <!-- Center Active Speaker Avatar -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center gap-lg">
+      <div class="w-[152px] h-[152px] rounded-full border-4 border-accent flex items-center justify-center shadow-lg">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAd0tQ5All7Y982sogMNHuZS60_01JuVcsZX2Bc_PlTndv9C_bP_fI_TssJ5vaeKinbLjVtUnMiBkercPXFFB8LBMWpNwesf9htItMvw9BS75xQA2t0o4D1ISf_koh-FKQxBAttiR5-EeZlfq8lSrCed6GaB0jZncsE_KXEDKUzt2D1T4Kpf6GksdeNHOZOznhI0zyXrVG8XpUTtpaO4rxCG31sK0PrqqPscDR9RlwZ8sQIbwCW" alt="Rafi Ahmed" class="w-[136px] h-[136px] rounded-full object-cover">
+      </div>
+      <span data-design-text-token="body-md" class="font-body text-body-md text-on-call-muted">Speaking...</span>
+    </main>
+
+    <!-- Identical 5-Button Bottom Control Bar -->
+    <footer class="relative z-10 px-md pb-2xl pt-md bg-call-surface/80 border-t border-on-call/10 grid grid-cols-5 gap-xs items-center">
+      <div class="flex flex-col items-center gap-xs">
+        <button type="button" aria-label="Mute microphone" class="w-[48px] h-[48px] rounded-full border border-on-call/60 text-on-call inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">mic</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-call-muted">Mute</span>
+      </div>
+      <div class="flex flex-col items-center gap-xs">
+        <button type="button" aria-label="Speaker on" class="w-[48px] h-[48px] rounded-full bg-accent/90 text-on-accent inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">volume_up</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-call">Speaker</span>
+      </div>
+      <div class="flex flex-col items-center gap-xs">
+        <button type="button" aria-label="Add participant" class="w-[48px] h-[48px] rounded-full border border-on-call/60 text-on-call inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person_add</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-call-muted">Add</span>
+      </div>
+      <div class="flex flex-col items-center gap-xs">
+        <button type="button" aria-label="Turn on video" class="w-[48px] h-[48px] rounded-full border border-on-call/60 text-on-call inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">videocam</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-call-muted">Video</span>
+      </div>
+      <div class="flex flex-col items-center gap-xs">
+        <button type="button" aria-label="End call" class="w-[56px] h-[56px] rounded-full bg-call-end text-on-call-end shadow-md inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[26px]" aria-hidden="true">call_end</span>
+        </button>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-call">End</span>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calls History — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared Top App Bar -->
+    <header class="sticky top-0 z-20 bg-primary text-on-primary px-lg py-sm flex items-center justify-between min-h-[56px]">
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary">SaFFAtChAt</h1>
+      <div class="flex items-center gap-xs">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Search calls" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search</span>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="More options" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-on-primary hover:bg-light-surface/10">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">more_vert</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter Chips (with Calls active) -->
+    <div class="px-lg py-md flex items-center gap-sm bg-light-surface border-b border-light-outline overflow-x-auto" role="tablist" aria-label="Filter chats and calls">
+      <button type="button" role="tab" aria-selected="false" class="min-h-[36px] px-lg rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md inline-flex items-center shrink-0">
+        <span data-design-text-token="label-md">All</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="min-h-[36px] px-lg rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md inline-flex items-center shrink-0">
+        <span data-design-text-token="label-md">Unread</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="min-h-[36px] px-lg rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md inline-flex items-center shrink-0">
+        <span data-design-text-token="label-md">Groups</span>
+      </button>
+      <button type="button" role="tab" aria-selected="true" class="min-h-[36px] px-lg rounded-full bg-primary text-on-primary font-label text-label-md inline-flex items-center shrink-0">
+        <span data-design-text-token="label-md">Calls</span>
+      </button>
+    </div>
+
+    <main class="flex-1 pb-[80px]">
+      <ul class="divide-y divide-light-outline">
+        <!-- Outgoing Video Call -->
+        <li class="flex items-center gap-md px-lg py-md min-h-[72px] hover:bg-light-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAd0tQ5All7Y982sogMNHuZS60_01JuVcsZX2Bc_PlTndv9C_bP_fI_TssJ5vaeKinbLjVtUnMiBkercPXFFB8LBMWpNwesf9htItMvw9BS75xQA2t0o4D1ISf_koh-FKQxBAttiR5-EeZlfq8lSrCed6GaB0jZncsE_KXEDKUzt2D1T4Kpf6GksdeNHOZOznhI0zyXrVG8XpUTtpaO4rxCG31sK0PrqqPscDR9RlwZ8sQIbwCW" alt="Rafi Ahmed" class="w-[48px] h-[48px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Rafi Ahmed</span>
+            <div class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px] text-primary" aria-label="Outgoing call">call_made</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Today, 9:55 AM</span>
+            </div>
+          </div>
+          <button type="button" aria-label="Video call Rafi Ahmed" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-primary hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">videocam</span>
+          </button>
+        </li>
+
+        <!-- Missed Audio Call (Red) -->
+        <li class="flex items-center gap-md px-lg py-md min-h-[72px] hover:bg-light-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrC2wZU4WUmKAKpyyKo0QxTSHkMz1J1X4SUeqBzQQEg8EJIAiEXbgeU8O_DJ-3RhZ2XR_KN1NAwIhFu0y5BPnR_P1f81yeiNvD8OnPImoAyK_tJel4yn2BfXkonmdYgi-ikSpCoVMTk209Uw0g2y13iMrl252SYf7BU05HKixVwKrdW8cynoJ7Jp49CaeNOch8PY0g_L3hg0G2Z8lok4Xd2eVzMbnIFlfkZZiN5Q2vKI8gJN8Pdlgb6Q" alt="Nabila Chowdhury" class="w-[48px] h-[48px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-call-end block truncate">Nabila Chowdhury</span>
+            <div class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px] text-call-end" aria-label="Missed call">call_missed</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Today, 8:14 AM</span>
+            </div>
+          </div>
+          <button type="button" aria-label="Audio call Nabila Chowdhury" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-primary hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">call</span>
+          </button>
+        </li>
+
+        <!-- Incoming Group Audio Call -->
+        <li class="flex items-center gap-md px-lg py-md min-h-[72px] hover:bg-light-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoefUnhfD3vPPoPpAeGMKN5I352em8d5U_kfHcbe_Pi-wnuQCoPhU5P7btankylJ8q10dSWRb21ZerLIjyLhyBxUnhVS_6mINO-FpQPnvsa5n7hmVC2JoxcmUmlGP1kXRsSUVtyy3VH6VGISZY6emyOF-lw7HCp-NrF6HgRF1F0enE4L-ReKwpubtPl2IATWLCehLrFqCI50n9gMGOAowdrWEtzzhamHFiP6kvQ7JIHvyxFgG3XGdd" alt="Addabaz Squad" class="w-[48px] h-[48px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Addabaz Squad (4)</span>
+            <div class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px] text-primary" aria-label="Incoming call">call_received</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Yesterday, 10:20 PM</span>
+            </div>
+          </div>
+          <button type="button" aria-label="Call Addabaz Squad" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-primary hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">call</span>
+          </button>
+        </li>
+
+        <!-- Outgoing Audio Call -->
+        <li class="flex items-center gap-md px-lg py-md min-h-[72px] hover:bg-light-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtJL6F7A86dSzL5Zfzfy4OmNJtrWRjcRjtoKBfk40Bj_5EdFwYYDDOGQKtrixMc4S53U3WX8tsf7zKwgsDsx_nVmsnDkwgMIhUnwlH6hIz8dzg3wGHKIwXkC0gKZTm_RyqnSUur6TuvRGR2QM6Vwwk2yf_jj0adEQL55EcaGel44m03uw8Xu1m10b79TJeLBNbbyUADvNwlJYJ67TQuMQO5E8T2aASINS3YLvuUpS31QtiGpdjOPL1" alt="Tanvir Hasan" class="w-[48px] h-[48px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Tanvir Hasan</span>
+            <div class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[16px] text-primary" aria-label="Outgoing call">call_made</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Dec 11, 6:40 PM</span>
+            </div>
+          </div>
+          <button type="button" aria-label="Call Tanvir Hasan" class="w-[48px] h-[48px] rounded-full inline-flex items-center justify-center text-primary hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">call</span>
+          </button>
+        </li>
+      </ul>
+    </main>
+
+    <!-- Shared 3-Tab Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="sticky bottom-0 z-20 bg-light-surface border-t border-light-outline grid grid-cols-3 min-h-[68px]">
+      <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-sm text-primary">
+        <span class="px-lg py-xs rounded-full bg-primary/10 inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Chats</span>
+      </a>
+      <a href="#" class="flex flex-col items-center justify-center gap-xs py-sm text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="px-lg py-xs rounded-full inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Groups</span>
+      </a>
+      <a href="#" class="flex flex-col items-center justify-center gap-xs py-sm text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="px-lg py-xs rounded-full inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+        </span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+
+</body></html>

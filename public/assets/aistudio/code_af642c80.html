@@ -1,0 +1,178 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Call Info Sheet — SaFFAtChAt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#075E54',
+        'on-primary': '#FFFFFF',
+        'accent': '#25D366',
+        'on-accent': '#111B21',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'call-bg': '#0B3D38',
+        'call-surface': '#124E48',
+        'on-call': '#FFFFFF',
+        'on-call-muted': '#C7D3D8',
+        'call-end': '#D93025',
+        'on-call-end': '#FFFFFF',
+        'call-reconnect': '#F9AB00',
+        'on-call-reconnect': '#111B21',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111B21',
+        'light-surface-container': '#F0F2F5',
+        'light-surface-container-low': '#F7F8FA',
+        'light-on-surface-variant': '#54656F',
+        'light-chat-bg': '#ECE5DD',
+        'light-incoming-bubble': '#FFFFFF',
+        'light-outgoing-bubble': '#DCF8C6',
+        'light-outline': '#D1D7DB',
+        'dark-surface': '#111B21',
+        'dark-on-surface': '#E9EDEF',
+        'dark-surface-container': '#202C33',
+        'dark-surface-container-low': '#182229',
+        'dark-on-surface-variant': '#8696A0',
+        'dark-chat-bg': '#0B141A',
+        'dark-incoming-bubble': '#202C33',
+        'dark-outgoing-bubble': '#005C4B',
+        'dark-outline': '#2A3942',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'call': ['"Roboto"', 'sans-serif'],
+        'headline': ['"Roboto"', 'sans-serif'],
+        'title': ['"Roboto"', 'sans-serif'],
+        'body': ['"Roboto"', 'sans-serif'],
+        'label': ['"Roboto"', 'sans-serif'],
+      },
+      fontSize: {
+        'call-name': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-bn': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'new-message': '200ms',
+        'button-press': '100ms',
+        'surface-enter': '250ms',
+      },
+      transitionDelay: {
+        'new-message': '0ms',
+        'button-press': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'new-message': 'ease-out',
+        'button-press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-call-bg text-on-call font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col justify-end bg-call-bg" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Dimmed Call Header -->
+    <div class="flex-1 px-lg pt-2xl flex flex-col items-center opacity-50" aria-hidden="true">
+      <span data-design-text-token="call-name" class="font-call text-call-name text-on-call">Addabaz Squad</span>
+      <span data-design-text-token="title-md" class="font-title text-title-md text-on-call-muted tabular-nums">12:05</span>
+    </div>
+
+    <!-- Bottom Sheet -->
+    <section aria-label="Call info" class="bg-light-surface text-light-on-surface rounded-t-lg shadow-xl flex flex-col">
+      <div class="flex justify-center py-sm">
+        <div class="w-[36px] h-[4px] rounded-full bg-light-outline"></div>
+      </div>
+
+      <!-- Tabs: Participants / Quality -->
+      <div class="grid grid-cols-2 border-b border-light-outline" role="tablist">
+        <button type="button" role="tab" aria-selected="true" class="min-h-[48px] border-b-2 border-primary text-primary font-label text-label-lg">
+          <span data-design-text-token="label-lg">Participants (4)</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[48px] text-light-on-surface-variant font-label text-label-lg">
+          <span data-design-text-token="label-lg">Quality</span>
+        </button>
+      </div>
+
+      <!-- Participants Status List -->
+      <ul class="divide-y divide-light-outline">
+        <li class="flex items-center gap-md px-lg py-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAd0tQ5All7Y982sogMNHuZS60_01JuVcsZX2Bc_PlTndv9C_bP_fI_TssJ5vaeKinbLjVtUnMiBkercPXFFB8LBMWpNwesf9htItMvw9BS75xQA2t0o4D1ISf_koh-FKQxBAttiR5-EeZlfq8lSrCed6GaB0jZncsE_KXEDKUzt2D1T4Kpf6GksdeNHOZOznhI0zyXrVG8XpUTtpaO4rxCG31sK0PrqqPscDR9RlwZ8sQIbwCW" alt="Rafi Ahmed" class="w-[40px] h-[40px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Rafi Ahmed</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Good connection · 42 ms</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-primary" aria-label="Mic on">mic</span>
+          <span class="material-symbols-outlined text-[20px] text-primary" aria-label="Camera on">videocam</span>
+        </li>
+        <li class="flex items-center gap-md px-lg py-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrC2wZU4WUmKAKpyyKo0QxTSHkMz1J1X4SUeqBzQQEg8EJIAiEXbgeU8O_DJ-3RhZ2XR_KN1NAwIhFu0y5BPnR_P1f81yeiNvD8OnPImoAyK_tJel4yn2BfXkonmdYgi-ikSpCoVMTk209Uw0g2y13iMrl252SYf7BU05HKixVwKrdW8cynoJ7Jp49CaeNOch8PY0g_L3hg0G2Z8lok4Xd2eVzMbnIFlfkZZiN5Q2vKI8gJN8Pdlgb6Q" alt="Nabila Chowdhury" class="w-[40px] h-[40px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Nabila Chowdhury</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Fair connection · 118 ms</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-call-end" aria-label="Mic muted">mic_off</span>
+          <span class="material-symbols-outlined text-[20px] text-primary" aria-label="Camera on">videocam</span>
+        </li>
+        <li class="flex items-center gap-md px-lg py-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtJL6F7A86dSzL5Zfzfy4OmNJtrWRjcRjtoKBfk40Bj_5EdFwYYDDOGQKtrixMc4S53U3WX8tsf7zKwgsDsx_nVmsnDkwgMIhUnwlH6hIz8dzg3wGHKIwXkC0gKZTm_RyqnSUur6TuvRGR2QM6Vwwk2yf_jj0adEQL55EcaGel44m03uw8Xu1m10b79TJeLBNbbyUADvNwlJYJ67TQuMQO5E8T2aASINS3YLvuUpS31QtiGpdjOPL1" alt="Tanvir Hasan" class="w-[40px] h-[40px] rounded-full object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface block truncate">Tanvir Hasan</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Good connection · 54 ms</span>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-primary" aria-label="Mic on">mic</span>
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-label="Camera off">videocam_off</span>
+        </li>
+      </ul>
+
+      <!-- Quality Summary Strip -->
+      <div class="px-lg py-md bg-light-surface-container-low border-t border-light-outline grid grid-cols-3 gap-sm text-center">
+        <div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant block">Bitrate</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface tabular-nums">1.2 Mbps</span>
+        </div>
+        <div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant block">Latency</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-primary tabular-nums">Good</span>
+        </div>
+        <div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant block">Packet loss</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface tabular-nums">0.1%</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+
+</body></html>

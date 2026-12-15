@@ -1,0 +1,6 @@
+{
+  "name": "SaFFAtChAt",
+  "description": "Private WhatsApp-style messaging and audio/video calling app for friends in English and Bangla.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
