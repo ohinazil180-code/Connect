@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +46,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.local.AppLanguage
@@ -53,6 +56,7 @@ import com.example.data.model.CallType
 import com.example.data.model.ChatThread
 import com.example.data.model.GroupInvitePreview
 import com.example.data.model.UiState
+import com.example.service.CallAndNotificationHelper
 import com.example.ui.components.AppLockOverlay
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.screens.ActiveCallScreen
@@ -113,6 +117,9 @@ import java.util.Locale
 class MainActivity : FragmentActivity() {
 
     private var pendingInviteCode by mutableStateOf<String?>(null)
+    private var pendingOpenChatId by mutableStateOf<String?>(null)
+    private var pendingCallAcceptId by mutableStateOf<String?>(null)
+    private var isAppInForeground by mutableStateOf(true)
     private var appBackgroundedAtMs by mutableLongStateOf(0L)
     private var appLockRequired by mutableStateOf(false)
     private var currentPrefs by mutableStateOf(UserPreferences())
@@ -122,7 +129,7 @@ class MainActivity : FragmentActivity() {
         // App Check MUST initialize before setContent, ViewModels, or Firebase AI calls.
         configureAppCheck(this, intent)
         enableEdgeToEdge()
-        extractInviteCode(intent)
+        extractIntentExtras(intent)
 
         val container = (application as SaFFAtChAtApplication).container
 
@@ -170,8 +177,13 @@ class MainActivity : FragmentActivity() {
                                 fallbackPhotoUrl = user.photoUrl?.toString(),
                                 container = container,
                                 preferences = prefs,
+                                isAppInForeground = isAppInForeground,
                                 pendingInviteCode = pendingInviteCode,
                                 onConsumeInviteCode = { pendingInviteCode = null },
+                                pendingOpenChatId = pendingOpenChatId,
+                                onConsumeOpenChatId = { pendingOpenChatId = null },
+                                pendingCallAcceptId = pendingCallAcceptId,
+                                onConsumeCallAcceptId = { pendingCallAcceptId = null },
                                 appLockRequired = appLockRequired && prefs.appLockEnabled,
                                 onUnlockApp = { appLockRequired = false }
                             )
@@ -185,16 +197,18 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractInviteCode(intent)
+        extractIntentExtras(intent)
     }
 
     override fun onStop() {
         super.onStop()
+        isAppInForeground = false
         appBackgroundedAtMs = System.currentTimeMillis()
     }
 
     override fun onStart() {
         super.onStart()
+        isAppInForeground = true
         if (currentPrefs.appLockEnabled && appBackgroundedAtMs > 0L) {
             val elapsedMs = System.currentTimeMillis() - appBackgroundedAtMs
             val timeoutMs = currentPrefs.appLockTimeoutMin * 60_000L
@@ -204,13 +218,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun extractInviteCode(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme == "saffatchat" && data.host == "join") {
+    private fun extractIntentExtras(intent: Intent?) {
+        if (intent == null) return
+        val data = intent.data
+        if (data != null && data.scheme == "saffatchat" && data.host == "join") {
             val code = data.lastPathSegment?.trim()
             if (!code.isNullOrBlank()) {
                 pendingInviteCode = code
             }
+        }
+        val openChatId = intent.getStringExtra(CallAndNotificationHelper.EXTRA_OPEN_CHAT_ID)
+        if (!openChatId.isNullOrBlank()) {
+            pendingOpenChatId = openChatId
+        }
+        val callAction = intent.getStringExtra(CallAndNotificationHelper.EXTRA_CALL_ACTION)
+        val callId = intent.getStringExtra(CallAndNotificationHelper.EXTRA_CALL_ID)
+        if (callAction == CallAndNotificationHelper.ACTION_ACCEPT && !callId.isNullOrBlank()) {
+            pendingCallAcceptId = callId
         }
     }
 }
@@ -231,13 +255,19 @@ private fun AuthenticatedAppRoot(
     fallbackPhotoUrl: String?,
     container: AppContainer,
     preferences: UserPreferences,
+    isAppInForeground: Boolean,
     pendingInviteCode: String?,
     onConsumeInviteCode: () -> Unit,
+    pendingOpenChatId: String?,
+    onConsumeOpenChatId: () -> Unit,
+    pendingCallAcceptId: String?,
+    onConsumeCallAcceptId: () -> Unit,
     appLockRequired: Boolean,
     onUnlockApp: () -> Unit
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
 
     val sessionVm: SessionViewModel = viewModel(
         key = "session_$uid",
@@ -282,14 +312,87 @@ private fun AuthenticatedAppRoot(
     val directoryByUid = remember(directoryUsers) { directoryUsers.associateBy { it.uid } }
     val allChats = (chatsState as? UiState.Success)?.data ?: emptyList()
 
+    // Request Android 13+ notification permission once so message/call alerts appear in phone shade
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(uid) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // Presence online on mount / offline on dispose
     DisposableEffect(uid) {
         sessionVm.updatePresence(true)
-        onDispose { sessionVm.updatePresence(false) }
+        onDispose {
+            sessionVm.updatePresence(false)
+            CallAndNotificationHelper.stopIncomingRingtone(context)
+        }
     }
 
-    // Observe incoming/remote call updates
-    LaunchedEffect(activeCalls, directoryByUid, uid) {
+    // Open chat directly when user taps a message notification
+    LaunchedEffect(pendingOpenChatId, currentUserState) {
+        if (!pendingOpenChatId.isNullOrBlank() && (currentUserState as? UiState.Success)?.data != null) {
+            navController.navigate(ChatRoute(pendingOpenChatId)) {
+                launchSingleTop = true
+            }
+            onConsumeOpenChatId()
+        }
+    }
+
+    // Local notification shade alerts when new incoming messages arrive while backgrounded or in another screen
+    val lastNotifiedMessageTimestamps = remember { mutableStateMapOf<String, Long>() }
+    var initialChatSnapshotProcessed by remember { mutableStateOf(false) }
+    LaunchedEffect(allChats, directoryByUid, isAppInForeground, navBackStackEntry) {
+        if (!initialChatSnapshotProcessed) {
+            if (chatsState is UiState.Success) {
+                allChats.forEach { chat ->
+                    val ts = chat.lastMessageAt?.toDate()?.time ?: chat.updatedAt?.toDate()?.time ?: 0L
+                    lastNotifiedMessageTimestamps[chat.id] = ts
+                }
+                initialChatSnapshotProcessed = true
+            }
+            return@LaunchedEffect
+        }
+        val activeChatId = try {
+            if (navBackStackEntry?.destination?.route?.contains("ChatRoute") == true) {
+                navBackStackEntry?.arguments?.getString("chatId")
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+        allChats.forEach { chat ->
+            val msgTs = chat.lastMessageAt?.toDate()?.time ?: 0L
+            val prevTs = lastNotifiedMessageTimestamps[chat.id] ?: 0L
+            if (msgTs > prevTs &&
+                !chat.lastMessageSenderId.isNullOrBlank() &&
+                chat.lastMessageSenderId != uid &&
+                !chat.isMutedFor(uid) &&
+                (!isAppInForeground || activeChatId != chat.id)
+            ) {
+                val senderName = directoryByUid[chat.lastMessageSenderId]?.name ?: "Friend"
+                val title = if (chat.isGroupChat()) "${chat.name ?: "Group"} • $senderName" else senderName
+                val body = chat.lastMessageText?.ifBlank { "Sent a message" } ?: "New message"
+                CallAndNotificationHelper.showIncomingMessageNotification(
+                    context = context,
+                    chatId = chat.id,
+                    senderOrChatTitle = title,
+                    messageText = body,
+                    isGroup = chat.isGroupChat(),
+                    prefs = preferences
+                )
+            }
+            if (msgTs > prevTs) {
+                lastNotifiedMessageTimestamps[chat.id] = msgTs
+            }
+        }
+    }
+
+    // Observe incoming/remote call updates & trigger ringtone + full-screen notification
+    LaunchedEffect(activeCalls, directoryByUid, uid, isAppInForeground) {
         callVm.observeRemoteCallUpdates(activeCalls)
         if (callState.phase == CallUiPhase.IDLE) {
             val ringing = activeCalls.firstOrNull {
@@ -297,12 +400,36 @@ private fun AuthenticatedAppRoot(
             }
             if (ringing != null) {
                 val caller = directoryByUid[ringing.initiatorId]
+                val callerName = caller?.name ?: "Friend"
                 callVm.showIncomingCall(
                     record = ringing,
-                    callerName = caller?.name ?: "Friend",
+                    callerName = callerName,
                     callerAvatar = caller?.photoUrl
                 )
+                CallAndNotificationHelper.startIncomingRingtone(
+                    context = context,
+                    playSound = preferences.notifSound && preferences.notifCalls,
+                    vibrate = preferences.notifVibrate && preferences.notifCalls
+                )
+                if (!isAppInForeground) {
+                    CallAndNotificationHelper.showIncomingCallNotification(
+                        context = context,
+                        callId = ringing.id,
+                        chatId = ringing.chatId,
+                        callerName = callerName,
+                        callType = ringing.callType,
+                        prefs = preferences
+                    )
+                }
             }
+        }
+    }
+
+    // Stop ringtone when leaving incoming ringing phase
+    LaunchedEffect(callState.phase) {
+        if (callState.phase != CallUiPhase.INCOMING_RINGING) {
+            CallAndNotificationHelper.stopIncomingRingtone(context)
+            CallAndNotificationHelper.cancelIncomingCallNotification(context)
         }
     }
 
@@ -376,6 +503,27 @@ private fun AuthenticatedAppRoot(
             pendingCallRequest = req
             permissionPermanentlyDenied = false
             showPermissionDialog = true
+        }
+    }
+
+    LaunchedEffect(pendingCallAcceptId, callState.phase, callState.callId) {
+        if (!pendingCallAcceptId.isNullOrBlank() &&
+            callState.phase == CallUiPhase.INCOMING_RINGING &&
+            callState.callId == pendingCallAcceptId
+        ) {
+            val dummyChat = allChats.firstOrNull { it.id == callState.chatId }
+                ?: ChatThread(id = callState.chatId, participants = callState.memberUids)
+            onConsumeCallAcceptId()
+            launchWithPermissions(
+                PendingCallRequest(
+                    chat = dummyChat,
+                    title = callState.title,
+                    avatarUrl = callState.avatarUrl,
+                    peerUid = callState.peerUid,
+                    callType = callState.callType,
+                    isAcceptIncoming = true
+                )
+            )
         }
     }
 

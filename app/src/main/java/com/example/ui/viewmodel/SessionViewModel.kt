@@ -25,7 +25,9 @@ import com.example.data.model.UserDirectoryEntry
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.FontSizePreset
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -35,9 +37,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.Date
 
 class SessionViewModel(
     val uid: String,
@@ -69,7 +74,7 @@ class SessionViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val directoryUsers: StateFlow<List<UserDirectoryEntry>> =
+    private val firestoreDirectoryFlow: Flow<List<UserDirectoryEntry>> =
         container.userRepository.observeDirectoryUsers()
             .catch { error ->
                 val fsErr = generateSequence(error) { it.cause }
@@ -78,7 +83,22 @@ class SessionViewModel(
                 if (fsErr == null && error is CancellationException) throw error
                 emit(emptyList())
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val rtdbPresenceFlow =
+        container.realtimePresenceRepository.observeAllPresence()
+            .catch { emit(emptyMap()) }
+
+    val directoryUsers: StateFlow<List<UserDirectoryEntry>> =
+        combine(firestoreDirectoryFlow, rtdbPresenceFlow) { users, presenceMap ->
+            if (presenceMap.isEmpty()) users
+            else users.map { user ->
+                val live = presenceMap[user.uid]
+                if (live != null) {
+                    val liveTs = if (live.lastSeenMillis > 0L) Timestamp(Date(live.lastSeenMillis)) else user.lastSeen
+                    user.copy(online = live.online, lastSeen = liveTs)
+                } else user
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val chatsState: StateFlow<UiState<List<ChatThread>>> =
         container.chatRepository.observeChats()
@@ -131,6 +151,16 @@ class SessionViewModel(
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
     init {
+        container.realtimePresenceRepository.startPresenceTracking(uid)
+        viewModelScope.launch {
+            try {
+                val fcmToken = FirebaseMessaging.getInstance().token.await()
+                if (!fcmToken.isNullOrBlank()) {
+                    container.realtimePresenceRepository.saveFcmToken(uid, fcmToken)
+                }
+            } catch (_: Exception) {
+            }
+        }
         viewModelScope.launch {
             isOffline.collect { offline ->
                 if (!offline) {
@@ -138,6 +168,11 @@ class SessionViewModel(
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        container.realtimePresenceRepository.stopPresenceTracking()
+        super.onCleared()
     }
 
     fun clearSnackbar() {
@@ -157,6 +192,7 @@ class SessionViewModel(
 
     fun updatePresence(online: Boolean) {
         viewModelScope.launch {
+            container.realtimePresenceRepository.setOnlineState(uid, online)
             container.userRepository.updatePresence(online)
         }
     }

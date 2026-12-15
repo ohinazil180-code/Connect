@@ -3,54 +3,66 @@ package com.example.util
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+
+data class StreamTokenResult(
+    val token: String,
+    val apiKey: String? = null
+)
 
 object StreamTokenGenerator {
     private const val BASE64_URL_ALPHABET =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
-    suspend fun fetchOrGenerateToken(
+    suspend fun fetchOrGenerateTokenWithConfig(
         userId: String,
         appSecret: String,
         serverUrl: String = "https://saffatchat-server.onrender.com/"
-    ): String = withContext(Dispatchers.IO) {
+    ): StreamTokenResult = withContext(Dispatchers.IO) {
         val cleanServer = serverUrl.trimEnd('/')
-        val urlsToTry = listOf(
-            "$cleanServer/token?user_id=$userId",
-            "$cleanServer/?user_id=$userId",
-            "$cleanServer/token/$userId",
-            "$cleanServer/api/token?user_id=$userId"
+        val encodedUid = try {
+            URLEncoder.encode(userId, "UTF-8")
+        } catch (_: Exception) {
+            userId
+        }
+
+        // Try GET endpoints first (Render free tier cold-start can take up to 25s)
+        val getUrls = listOf(
+            "$cleanServer/token?user_id=$encodedUid",
+            "$cleanServer/token?userId=$encodedUid",
+            "$cleanServer/get-token?user_id=$encodedUid",
+            "$cleanServer/?user_id=$encodedUid",
+            "$cleanServer/token/$encodedUid",
+            "$cleanServer/api/token?user_id=$encodedUid"
         )
-        for (urlStr in urlsToTry) {
-            try {
-                val url = URL(urlStr)
-                val connection = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    setRequestProperty("Accept", "application/json, text/plain, */*")
-                }
-                if (connection.responseCode in 200..299) {
-                    val responseText = connection.inputStream.bufferedReader().use { it.readText().trim() }
-                    val token = parseTokenResponse(responseText)
-                    if (!token.isNullOrBlank()) {
-                        Log.d("StreamToken", "Successfully fetched token from $urlStr")
-                        return@withContext token
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w("StreamToken", "Failed to fetch token from $urlStr: ${e.message}")
-            }
+        for (urlStr in getUrls) {
+            val result = tryFetchGet(urlStr)
+            if (result != null) return@withContext result
+        }
+
+        // Also try POST JSON endpoints in case Render server exposes POST /token or POST /
+        val postUrls = listOf(
+            "$cleanServer/token",
+            "$cleanServer/get-token",
+            "$cleanServer/api/token",
+            "$cleanServer/"
+        )
+        val jsonBody = """{"user_id":"${escapeJson(userId)}","userId":"${escapeJson(userId)}"}"""
+        for (urlStr in postUrls) {
+            val result = tryFetchPost(urlStr, jsonBody)
+            if (result != null) return@withContext result
         }
 
         // Fallback to local generation if secret is available
         if (appSecret.isNotBlank() && appSecret != "STREAM_APP_SECRET_DEFAULT_VALUE") {
             try {
                 Log.d("StreamToken", "Falling back to local token generation for user $userId")
-                return@withContext createUserToken(userId, appSecret)
+                return@withContext StreamTokenResult(token = createUserToken(userId, appSecret), apiKey = null)
             } catch (e: Exception) {
                 Log.w("StreamToken", "Local token generation failed: ${e.message}")
             }
@@ -59,26 +71,91 @@ object StreamTokenGenerator {
         throw IllegalStateException("Unable to obtain Stream token from server $serverUrl or local secret.")
     }
 
-    private fun parseTokenResponse(response: String): String? {
+    suspend fun fetchOrGenerateToken(
+        userId: String,
+        appSecret: String,
+        serverUrl: String = "https://saffatchat-server.onrender.com/"
+    ): String = fetchOrGenerateTokenWithConfig(userId, appSecret, serverUrl).token
+
+    private fun tryFetchGet(urlStr: String): StreamTokenResult? {
+        return try {
+            val url = URL(urlStr)
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 25000
+                readTimeout = 25000
+                setRequestProperty("Accept", "application/json, text/plain, */*")
+            }
+            if (connection.responseCode in 200..299) {
+                val responseText = connection.inputStream.bufferedReader().use { it.readText().trim() }
+                parseTokenResult(responseText)?.also {
+                    Log.d("StreamToken", "Successfully fetched token (GET) from $urlStr")
+                }
+            } else null
+        } catch (e: Exception) {
+            Log.w("StreamToken", "GET failed for $urlStr: ${e.message}")
+            null
+        }
+    }
+
+    private fun tryFetchPost(urlStr: String, body: String): StreamTokenResult? {
+        return try {
+            val url = URL(urlStr)
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 25000
+                readTimeout = 25000
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json, text/plain, */*")
+            }
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (connection.responseCode in 200..299) {
+                val responseText = connection.inputStream.bufferedReader().use { it.readText().trim() }
+                parseTokenResult(responseText)?.also {
+                    Log.d("StreamToken", "Successfully fetched token (POST) from $urlStr")
+                }
+            } else null
+        } catch (e: Exception) {
+            Log.w("StreamToken", "POST failed for $urlStr: ${e.message}")
+            null
+        }
+    }
+
+    private fun parseTokenResult(response: String): StreamTokenResult? {
         val trimmed = response.trim()
         if (trimmed.startsWith("{")) {
+            try {
+                val json = JSONObject(trimmed)
+                val token = listOf("token", "access_token", "jwt", "streamToken")
+                    .firstNotNullOfOrNull { key -> json.optString(key).takeIf { it.length > 20 } }
+                val apiKey = listOf("apiKey", "api_key", "streamApiKey", "key")
+                    .firstNotNullOfOrNull { key -> json.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                if (!token.isNullOrBlank()) {
+                    return StreamTokenResult(token = token, apiKey = apiKey)
+                }
+            } catch (_: Exception) {
+            }
             val tokenMatch = Regex(""""(?:token|access_token|jwt)"\s*:\s*"([^"]+)"""").find(trimmed)
             if (tokenMatch != null) {
                 val matchedVal = tokenMatch.groupValues[1]
-                if (matchedVal.length > 20) return matchedVal
+                if (matchedVal.length > 20) return StreamTokenResult(matchedVal)
             }
             val anyStringMatch = Regex(""""[a-zA-Z0-9_-]+"\s*:\s*"([a-zA-Z0-9_.-]{30,})"""").findAll(trimmed)
             for (match in anyStringMatch) {
                 val valStr = match.groupValues[1]
                 if (!valStr.contains("http") && valStr.split(".").size >= 2) {
-                    return valStr
+                    return StreamTokenResult(valStr)
                 }
             }
         } else if (trimmed.length > 20 && !trimmed.contains("<html", ignoreCase = true)) {
-            return trimmed.removeSurrounding("\"")
+            return StreamTokenResult(trimmed.removeSurrounding("\""))
         }
         return null
     }
+
+    private fun escapeJson(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"")
 
     fun createUserToken(
         userId: String,
@@ -86,9 +163,7 @@ object StreamTokenGenerator {
         issuedAtEpochSec: Long = System.currentTimeMillis() / 1000L,
         ttlSeconds: Long = 24L * 60L * 60L
     ): String {
-        val escapedUid = userId
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
+        val escapedUid = escapeJson(userId)
         val headerJson = """{"alg":"HS256","typ":"JWT"}"""
         val exp = issuedAtEpochSec + ttlSeconds
         val payloadJson = """{"user_id":"$escapedUid","iat":$issuedAtEpochSec,"exp":$exp}"""

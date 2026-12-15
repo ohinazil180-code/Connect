@@ -11,6 +11,7 @@ import com.example.data.model.ChatThread
 import com.example.data.model.MessageType
 import com.example.data.remote.AudioOutputOption
 import com.example.data.remote.AudioRouteKind
+import com.example.service.CallAndNotificationHelper
 import io.getstream.video.android.core.Call
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -216,6 +217,8 @@ class CallViewModel(
     }
 
     private suspend fun handleRemoteTermination(direction: CallDirection, showSummary: Boolean) {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         val current = _state.value
         ringTimeoutJob?.cancel()
         timerJob?.cancel()
@@ -260,12 +263,16 @@ class CallViewModel(
     }
 
     private fun markCallConnected() {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         ringTimeoutJob?.cancel()
         _state.update { it.copy(phase = CallUiPhase.ACTIVE) }
         startDurationTimer()
     }
 
     fun acceptIncomingCall() {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         val current = _state.value
         if (current.phase != CallUiPhase.INCOMING_RINGING) return
         val route = if (current.callType == CallType.VIDEO) AudioRouteKind.SPEAKER else AudioRouteKind.EARPIECE
@@ -288,6 +295,8 @@ class CallViewModel(
     }
 
     fun declineIncomingCall(quickReplyText: String? = null) {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         val current = _state.value
         if (current.phase != CallUiPhase.INCOMING_RINGING) return
         ringTimeoutJob?.cancel()
@@ -320,6 +329,8 @@ class CallViewModel(
     }
 
     private suspend fun handleUnansweredTimeout() {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         val current = _state.value
         timerJob?.cancel()
         callDocObserverJob?.cancel()
@@ -342,6 +353,8 @@ class CallViewModel(
     }
 
     fun endCall() {
+        CallAndNotificationHelper.stopIncomingRingtone(container.appContext)
+        CallAndNotificationHelper.cancelIncomingCallNotification(container.appContext)
         val current = _state.value
         if (current.phase == CallUiPhase.IDLE) return
         ringTimeoutJob?.cancel()

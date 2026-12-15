@@ -1,9 +1,12 @@
 package com.example
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesRepository
@@ -11,6 +14,7 @@ import com.example.data.remote.AiRepository
 import com.example.data.remote.AuthRepository
 import com.example.data.remote.CallRepository
 import com.example.data.remote.ChatRepository
+import com.example.data.remote.RealtimePresenceRepository
 import com.example.data.remote.UserRepository
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -21,8 +25,9 @@ class AppContainer(context: Context) {
     }
     val roomDb: AppDatabase by lazy { AppDatabase.getInstance(appContext) }
     val preferencesRepository: PreferencesRepository by lazy { PreferencesRepository(appContext) }
+    val realtimePresenceRepository: RealtimePresenceRepository by lazy { RealtimePresenceRepository() }
     val authRepository: AuthRepository by lazy {
-        AuthRepository(appContext, firestore, roomDb, preferencesRepository)
+        AuthRepository(appContext, firestore, roomDb, preferencesRepository, realtimePresenceRepository)
     }
     val userRepository: UserRepository by lazy {
         UserRepository(firestore, roomDb.userCacheDao())
@@ -64,13 +69,32 @@ class SaFFAtChAtApplication : Application() {
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channels = listOf(
-                NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel("groups", "Groups", NotificationManager.IMPORTANCE_DEFAULT),
-                NotificationChannel("calls", "Calls", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel("other", "Other", NotificationManager.IMPORTANCE_LOW)
-            )
-            nm.createNotificationChannels(channels)
+            val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            val callChannel = NotificationChannel("calls", "Calls", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Incoming audio and video calls"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 600L, 600L)
+                setBypassDnd(true)
+                if (ringtoneUri != null) {
+                    setSound(
+                        ringtoneUri,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                }
+            }
+            val messagesChannel = NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Direct chat message alerts"
+                enableVibration(true)
+            }
+            val groupsChannel = NotificationChannel("groups", "Groups", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Group chat alerts"
+            }
+            val otherChannel = NotificationChannel("other", "Other", NotificationManager.IMPORTANCE_LOW)
+            nm.createNotificationChannels(listOf(messagesChannel, groupsChannel, callChannel, otherChannel))
         }
     }
 }

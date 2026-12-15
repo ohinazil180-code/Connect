@@ -60,24 +60,34 @@ class CallRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+            ?: throw IllegalStateException("User must be signed in before accessing Firestore.")
     }
 
+    @Volatile
+    private var resolvedStreamApiKey: String? = null
+
     fun isStreamConfigured(): Boolean {
-        val key = BuildConfig.STREAM_API_KEY
-        return key.isNotBlank() && key != "STREAM_API_KEY_DEFAULT_VALUE"
+        val localKey = BuildConfig.STREAM_API_KEY
+        val effective = resolvedStreamApiKey ?: localKey
+        return effective.isNotBlank() && effective != "STREAM_API_KEY_DEFAULT_VALUE"
     }
 
     suspend fun ensureStreamInitialized(uid: String, name: String, photoUrl: String?): StreamVideo? {
-        if (!isStreamConfigured()) return null
         return try {
             if (StreamVideo.isInstalled) {
                 StreamVideo.instance()
             } else {
-                val userToken = StreamTokenGenerator.fetchOrGenerateToken(
+                val tokenResult = StreamTokenGenerator.fetchOrGenerateTokenWithConfig(
                     userId = uid,
                     appSecret = BuildConfig.STREAM_APP_SECRET
                 )
+                val apiKey = tokenResult.apiKey?.takeIf { it.isNotBlank() }
+                    ?: BuildConfig.STREAM_API_KEY.takeIf { it.isNotBlank() && it != "STREAM_API_KEY_DEFAULT_VALUE" }
+                if (apiKey.isNullOrBlank()) {
+                    Log.w("CallRepo", "Stream API key not configured locally or returned by token server")
+                    return null
+                }
+                resolvedStreamApiKey = apiKey
                 val streamUser = StreamUser(
                     id = uid,
                     name = name.ifBlank { "Friend" },
@@ -85,12 +95,14 @@ class CallRepository(
                 )
                 StreamVideoBuilder(
                     context = appContext,
-                    apiKey = BuildConfig.STREAM_API_KEY,
+                    apiKey = apiKey,
                     user = streamUser,
-                    token = userToken,
+                    token = tokenResult.token,
                     geo = GEO.GlobalEdgeNetwork
                 ).build()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("CallRepo", "StreamVideo initialization skipped/failed: ${e.message}")
             null
@@ -110,6 +122,16 @@ class CallRepository(
         participantIds: List<String>,
         isVideo: Boolean
     ): Call? {
+        if (!StreamVideo.isInstalled) {
+            val user = auth.currentUser
+            if (user != null) {
+                ensureStreamInitialized(
+                    uid = user.uid,
+                    name = user.displayName ?: user.email?.substringBefore("@") ?: "Friend",
+                    photoUrl = user.photoUrl?.toString()
+                )
+            }
+        }
         val call = getStreamCall(callId) ?: return null
         return try {
             val result = call.create(memberIds = participantIds)
@@ -129,6 +151,16 @@ class CallRepository(
     }
 
     suspend fun joinStreamCall(callId: String, isVideo: Boolean): Call? {
+        if (!StreamVideo.isInstalled) {
+            val user = auth.currentUser
+            if (user != null) {
+                ensureStreamInitialized(
+                    uid = user.uid,
+                    name = user.displayName ?: user.email?.substringBefore("@") ?: "Friend",
+                    photoUrl = user.photoUrl?.toString()
+                )
+            }
+        }
         val call = getStreamCall(callId) ?: return null
         return try {
             call.microphone.setEnabled(true)
