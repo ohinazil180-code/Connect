@@ -30,6 +30,7 @@ enum class MessageType(val key: String) {
     IMAGE("image"),
     VIDEO("video"),
     DOCUMENT("document"),
+    AUDIO("audio"),
     SYSTEM("system"),
     CALL("call");
 

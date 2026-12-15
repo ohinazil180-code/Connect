@@ -249,6 +249,39 @@ class ChatDetailViewModel(
         }
     }
 
+    fun sendAudioNote(memberUids: List<String>, audioFile: File, durationMs: Long) {
+        viewModelScope.launch {
+            _mediaUploadProgress.value = 0.15f
+            try {
+                val uploadRes = container.mediaTransferRepository.uploadChatMedia(
+                    chatId = chatId,
+                    localFile = audioFile,
+                    displayName = "VoiceNote_${System.currentTimeMillis()}.m4a",
+                    mimeType = "audio/mp4",
+                    onProgress = { p -> _mediaUploadProgress.value = p.coerceIn(0.2f, 0.98f) }
+                )
+                val finalUri = uploadRes.getOrElse { err ->
+                    _actionError.value = "Voice note upload failed: ${err.message}"
+                    _mediaUploadProgress.value = null
+                    return@launch
+                }
+                container.chatRepository.sendMessage(
+                    chatId = chatId,
+                    memberUids = memberUids,
+                    text = "🎤 Voice note (${durationMs / 1000}s)",
+                    type = MessageType.AUDIO,
+                    mediaUrl = finalUri,
+                    mediaName = "VoiceNote.m4a",
+                    mediaSize = audioFile.length()
+                )
+            } catch (e: Exception) {
+                _actionError.value = "Could not send voice note: ${e.message}"
+            } finally {
+                _mediaUploadProgress.value = null
+            }
+        }
+    }
+
     fun sendPickedDocument(memberUids: List<String>, uri: Uri, caption: String = "") {
         viewModelScope.launch {
             _mediaUploadProgress.value = 0.05f

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import android.view.WindowManager
 import android.widget.MediaController
 import android.widget.VideoView
@@ -67,6 +69,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Search
@@ -230,6 +235,11 @@ fun ChatScreen(
     var showAiSummarySheet by remember { mutableStateOf(false) }
     var hasUnreadDividerBelow by remember { mutableStateOf(false) }
 
+    var isRecordingAudio by remember { mutableStateOf(false) }
+    var mediaRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<java.io.File?>(null) }
+    var recordingStartMillis by remember { mutableStateOf(0L) }
+
     val canSendInGroup = !chat.isGroupChat() ||
         chat.sendMessagesMode == GroupRoleMode.EVERYONE.key ||
         uid in chat.admins
@@ -314,6 +324,14 @@ fun ChatScreen(
             }
             if (!chat.isAcceptedFor(uid)) onAcceptRequest()
             viewModel.sendPickedDocument(memberUids = chat.participants, uri = uri)
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            scope.launch { snackbarHostState.showSnackbar("Microphone permission needed to record voice note") }
         }
     }
 
@@ -940,27 +958,106 @@ fun ChatScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                TextField(
-                                    value = composerText,
-                                    onValueChange = { raw ->
-                                        val clamped = raw.take(4000)
-                                        composerText = clamped
-                                        viewModel.onComposerChanged(clamped, currentUser.name, chat.participants)
+                                IconButton(
+                                    onClick = {
+                                        if (isRecordingAudio) {
+                                            try {
+                                                mediaRecorder?.stop()
+                                                mediaRecorder?.release()
+                                            } catch (_: Exception) {}
+                                            mediaRecorder = null
+                                            isRecordingAudio = false
+                                            val file = recordingFile
+                                            if (file != null && file.exists() && file.length() > 500) {
+                                                val dur = System.currentTimeMillis() - recordingStartMillis
+                                                viewModel.sendAudioNote(chat.participants, file, dur)
+                                            } else {
+                                                scope.launch { snackbarHostState.showSnackbar("Voice note too short") }
+                                            }
+                                        } else {
+                                            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    android.Manifest.permission.RECORD_AUDIO
+                                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                            ) {
+                                                audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                                return@IconButton
+                                            }
+                                            try {
+                                                val file = java.io.File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+                                                recordingFile = file
+                                                val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                    android.media.MediaRecorder(context)
+                                                } else {
+                                                    @Suppress("DEPRECATION")
+                                                    android.media.MediaRecorder()
+                                                }.apply {
+                                                    setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+                                                    setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+                                                    setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+                                                    setOutputFile(file.absolutePath)
+                                                    prepare()
+                                                    start()
+                                                }
+                                                mediaRecorder = recorder
+                                                recordingStartMillis = System.currentTimeMillis()
+                                                isRecordingAudio = true
+                                            } catch (e: Exception) {
+                                                scope.launch { snackbarHostState.showSnackbar("Could not start recording: ${e.message}") }
+                                            }
+                                        }
                                     },
-                                    placeholder = { Text(stringResource(R.string.composer_hint)) },
-                                    maxLines = 5,
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent,
-                                        disabledContainerColor = Color.Transparent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        disabledIndicatorColor = Color.Transparent
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("chat_composer_input")
-                                )
+                                    modifier = Modifier.testTag("chat_mic_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isRecordingAudio) Icons.Filled.Stop else Icons.Filled.Mic,
+                                        contentDescription = if (isRecordingAudio) "Stop and send voice note" else "Record voice note",
+                                        tint = if (isRecordingAudio) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (isRecordingAudio) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.error)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Recording voice… tap red button to send",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                } else {
+                                    TextField(
+                                        value = composerText,
+                                        onValueChange = { raw ->
+                                            val clamped = raw.take(4000)
+                                            composerText = clamped
+                                            viewModel.onComposerChanged(clamped, currentUser.name, chat.participants)
+                                        },
+                                        placeholder = { Text(stringResource(R.string.composer_hint)) },
+                                        maxLines = 5,
+                                        colors = TextFieldDefaults.colors(
+                                            focusedContainerColor = Color.Transparent,
+                                            unfocusedContainerColor = Color.Transparent,
+                                            disabledContainerColor = Color.Transparent,
+                                            focusedIndicatorColor = Color.Transparent,
+                                            unfocusedIndicatorColor = Color.Transparent,
+                                            disabledIndicatorColor = Color.Transparent
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("chat_composer_input")
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1429,6 +1526,95 @@ private fun ChatWallpaperLayer(preferences: UserPreferences) {
     }
 }
 
+@Composable
+private fun VoiceNoteBubble(
+    message: ChatMessage
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ext = LocalSaFFAtColors.current
+    var isPlaying by remember(message.id) { mutableStateOf(false) }
+    var player by remember(message.id) { mutableStateOf<android.media.MediaPlayer?>(null) }
+
+    DisposableEffect(message.id) {
+        onDispose {
+            try {
+                player?.stop()
+                player?.release()
+            } catch (_: Exception) {}
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                val mediaTransfer = (context.applicationContext as? SaFFAtChAtApplication)?.container?.mediaTransferRepository
+                if (isPlaying) {
+                    player?.pause()
+                    isPlaying = false
+                } else {
+                    if (player != null) {
+                        player?.start()
+                        isPlaying = true
+                    } else if (!message.mediaUrl.isNullOrBlank()) {
+                        scope.launch {
+                            val resolved = mediaTransfer?.resolveToLocalFile(message.mediaUrl, message.mediaName)?.getOrNull()
+                            if (resolved != null && resolved.exists()) {
+                                try {
+                                    val mp = android.media.MediaPlayer().apply {
+                                        setDataSource(resolved.absolutePath)
+                                        prepare()
+                                        start()
+                                        setOnCompletionListener { isPlaying = false }
+                                    }
+                                    player = mp
+                                    isPlaying = true
+                                } catch (e: Exception) {
+                                    Log.w("AudioPlayer", "Playback error: ${e.message}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(10.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause voice note" else "Play voice note",
+                        tint = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isPlaying) "Playing voice note…" else (message.text.ifBlank { "Voice note" }),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Tap to ${if (isPlaying) "pause" else "play"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.secondaryText
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubbleRow(
@@ -1650,6 +1836,9 @@ private fun MessageBubbleRow(
                                     }
                                 }
                             }
+                        }
+                        MessageType.AUDIO -> {
+                            VoiceNoteBubble(message)
                         }
                         MessageType.DOCUMENT -> {
                             Surface(
