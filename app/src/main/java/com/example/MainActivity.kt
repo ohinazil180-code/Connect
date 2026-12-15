@@ -399,6 +399,43 @@ private fun AuthenticatedAppRoot(
         }
     }
 
+    // Observe RTDB ringingCalls for instantaneous background/foreground push notification & ringtone
+    LaunchedEffect(uid, directoryByUid) {
+        try {
+            val rtdb = com.google.firebase.database.FirebaseDatabase.getInstance()
+            val ringRef = rtdb.reference.child("ringingCalls").child(uid)
+            val listener = object : com.google.firebase.database.ValueEventListener {
+                override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
+                    for (child in snapshot.children) {
+                        val callId = child.child("callId").getValue(String::class.java) ?: continue
+                        val chatId = child.child("chatId").getValue(String::class.java) ?: ""
+                        val callType = child.child("callType").getValue(String::class.java) ?: "audio"
+                        val initiatorId = child.child("initiatorId").getValue(String::class.java) ?: ""
+                        if (callState.phase == CallUiPhase.IDLE && initiatorId != uid) {
+                            val caller = directoryByUid[initiatorId]
+                            val callerName = caller?.name ?: "Friend"
+                            CallAndNotificationHelper.startIncomingRingtone(
+                                context = context,
+                                playSound = preferences.notifSound && preferences.notifCalls,
+                                vibrate = preferences.notifVibrate && preferences.notifCalls
+                            )
+                            CallAndNotificationHelper.showIncomingCallNotification(
+                                context = context,
+                                callId = callId,
+                                chatId = chatId,
+                                callerName = callerName,
+                                callType = callType,
+                                prefs = preferences
+                            )
+                        }
+                    }
+                }
+                override fun onCancelled(error: com.google.firebase.database.DatabaseError) {}
+            }
+            ringRef.addValueEventListener(listener)
+        } catch (_: Exception) {}
+    }
+
     // Observe incoming/remote call updates & trigger ringtone + full-screen notification
     LaunchedEffect(activeCalls, directoryByUid, uid, isAppInForeground) {
         callVm.observeRemoteCallUpdates(activeCalls)

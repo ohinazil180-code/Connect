@@ -324,6 +324,14 @@ class CallRepository(
     fun observeCachedCallHistory(): Flow<List<CachedCallHistoryEntity>> =
         callHistoryCacheDao.observeCallHistory()
 
+    private val rtdb: com.google.firebase.database.FirebaseDatabase by lazy {
+        try {
+            com.google.firebase.database.FirebaseDatabase.getInstance("https://gen-lang-client-0821515368-default-rtdb.firebaseio.com")
+        } catch (_: Exception) {
+            com.google.firebase.database.FirebaseDatabase.getInstance()
+        }
+    }
+
     suspend fun createCallRecord(
         chatId: String,
         callType: CallType,
@@ -348,6 +356,21 @@ class CallRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("calls").document(callId).set(payload).await()
+            try {
+                for (partUid in boundedParticipants) {
+                    if (partUid != uid) {
+                        rtdb.reference.child("ringingCalls").child(partUid).child(callId).setValue(
+                            mapOf(
+                                "callId" to callId,
+                                "chatId" to chatId,
+                                "initiatorId" to uid,
+                                "callType" to callType.key,
+                                "timestamp" to com.google.firebase.database.ServerValue.TIMESTAMP
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {}
             kotlin.Result.success(callId)
         } catch (e: CancellationException) {
             throw e
@@ -365,7 +388,7 @@ class CallRepository(
     ): kotlin.Result<Unit> {
         val path = "calls/$callId"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             val updates = mutableMapOf<String, Any>(
                 "status" to status.key,
                 "durationSec" to durationSec.coerceIn(0L, 86400L),
@@ -381,6 +404,11 @@ class CallRepository(
                 updates["participants"] = participants.distinct().take(8)
             }
             db.collection("calls").document(callId).update(updates).await()
+            if (status != CallStatus.RINGING) {
+                try {
+                    rtdb.reference.child("ringingCalls").child(uid).child(callId).removeValue()
+                } catch (_: Exception) {}
+            }
             kotlin.Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
